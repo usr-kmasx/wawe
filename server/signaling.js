@@ -1,6 +1,13 @@
 import crypto from 'node:crypto';
 import { cleanMessage, cleanText, getClientIp } from './security.js';
 
+function dealCardHand() {
+  return { cards: Array.from({ length: 4 }, () => crypto.randomInt(10)), attempts: [] };
+}
+
+function createCardRound(players = {}) {
+  return { id: crypto.randomUUID(), players, winner: null, turn: 'host', turnNumber: 0 };
+}
 const CHAT_WINDOW_MS = 10_000;
 const CHAT_MAX_MESSAGES = 12;
 
@@ -23,6 +30,8 @@ export function attachSignaling(io, {
   const chatBuckets = new Map();
   const connectionBuckets = new Map();
   const pendingTimers = new Set();
+  const cardGames = new WeakMap();
+  const soloCardGames = new WeakMap();
 
   function schedule(fn, delay) {
     const timer = setTimeout(() => {
@@ -109,6 +118,29 @@ export function attachSignaling(io, {
     for (const id of socketIds) {
       const socket = io.sockets.sockets.get(id);
       if (socket) socket.emit('room:state', buildState(room, socket));
+    }
+    emitCardGame(room);
+  }
+
+  function emitCardGame(room) {
+    const game = (room.guest && cardGames.get(room.guest)) || soloCardGames.get(room);
+    const online = Boolean(hostSocketId(room) && guestSocketId(room));
+    for (const role of ['host', 'guest']) {
+      const id = role === 'host' ? hostSocketId(room) : guestSocketId(room);
+      if (!id) continue;
+      const player = game?.players[role];
+      io.to(id).emit('cards:state', {
+        cards: player?.cards ?? [],
+        attempts: player?.attempts.map(({ guess, correct }, index) => ({
+          guess,
+          correct: index < Math.floor(game.turnNumber / 2) ? correct : null,
+        })) ?? [],
+        ready: Boolean(online && game?.players.host && game.players.guest),
+        yourTurn: game?.turn === role,
+        roundId: game?.id ?? null,
+        turnNumber: game?.turnNumber ?? 0,
+        result: game?.winner ? (game.winner === role ? 'won' : 'lost') : null,
+      });
     }
   }
 
@@ -219,6 +251,84 @@ export function attachSignaling(io, {
 
     const currentRoom = () => rooms.getRoom(session.roomCode);
 
+    function cardRoom() {
+      const activeRoom = currentRoom();
+      return activeRoom?.[session.role]?.socketId === socket.id ? activeRoom : null;
+    }
+
+    socket.on('stage:claim', (mode, reply) => {
+      if (typeof reply !== 'function') return;
+      const activeRoom = cardRoom();
+      if (!activeRoom || (mode !== 'game' && mode !== 'screen')) return reply(false);
+      const otherId = isHost ? guestSocketId(activeRoom) : hostSocketId(activeRoom);
+      const other = io.sockets.sockets.get(otherId)?.data;
+      const ownScreen = socket.data.stageMode === 'screen' || socket.data.mediaState.screen;
+      const otherScreen = other?.stageMode === 'screen' || other?.mediaState?.screen;
+      if (mode === 'game' && (ownScreen || otherScreen)) return reply(false);
+      if (mode === 'screen' && (otherScreen
+        || socket.data.stageMode === 'game' || other?.stageMode === 'game')) return reply(false);
+      socket.data.stageMode = mode;
+      reply(true);
+    });
+
+    socket.on('stage:release', (mode) => {
+      if (socket.data.stageMode === mode) socket.data.stageMode = null;
+    });
+
+    socket.on('cards:open', () => {
+      const activeRoom = cardRoom();
+      if (!activeRoom) return;
+      const guest = activeRoom.guest;
+      let game = (guest && cardGames.get(guest)) || soloCardGames.get(activeRoom);
+      if (!game) {
+        game = createCardRound();
+      }
+      if (guest) {
+        cardGames.set(guest, game);
+        soloCardGames.delete(activeRoom);
+      } else {
+        soloCardGames.set(activeRoom, game);
+      }
+      game.players[session.role] ??= dealCardHand();
+      emitCardGame(activeRoom);
+    });
+
+    socket.on('cards:restart', (roundId) => {
+      const activeRoom = cardRoom();
+      if (!hostSocketId(activeRoom) || !guestSocketId(activeRoom)) return;
+      const game = cardGames.get(activeRoom.guest);
+      if (!game || game.winner !== session.role || game.id !== roundId) return;
+      cardGames.set(activeRoom.guest, createCardRound({
+        host: dealCardHand(),
+        guest: dealCardHand(),
+      }));
+      emitCardGame(activeRoom);
+    });
+
+    socket.on('cards:guess', (payload) => {
+      const guess = payload?.guess;
+      if (typeof guess !== 'string' || guess.length !== 4 || !/^[0-9]{4}$/.test(guess)) return;
+      const activeRoom = cardRoom();
+      if (!hostSocketId(activeRoom) || !guestSocketId(activeRoom)) return;
+      const game = cardGames.get(activeRoom.guest);
+      if (!game?.players.host || !game.players.guest || game.winner) return;
+      if (game.id !== payload.roundId || game.turn !== session.role
+        || payload.turnNumber !== game.turnNumber) return;
+
+      const opponentRole = isHost ? 'guest' : 'host';
+      const opponent = game.players[opponentRole];
+      const correct = opponent.cards.map((digit, index) => digit === Number(guess[index]));
+      game.players[session.role].attempts.push({ guess, correct });
+      if (!isHost) {
+        const hostCorrect = opponent.attempts.at(-1).correct;
+        if (hostCorrect.every(Boolean)) game.winner = 'host';
+        else if (correct.every(Boolean)) game.winner = 'guest';
+      }
+      game.turn = opponentRole;
+      game.turnNumber += 1;
+      emitCardGame(activeRoom);
+    });
+
     function relayToPeer(event, payload) {
       const activeRoom = currentRoom();
       if (!activeRoom) return;
@@ -280,6 +390,9 @@ export function attachSignaling(io, {
     });
 
     socket.on('media:state', (payload) => {
+      if (socket.data.mediaState.screen && !payload?.screen && socket.data.stageMode === 'screen') {
+        socket.data.stageMode = null;
+      }
       socket.data.mediaState = {
         mic: !!payload?.mic,
         cam: !!payload?.cam,

@@ -126,6 +126,25 @@ function setup({ fakeClock = false, onPictureInPicture = null } = {}) {
     documentElement, container, tick, close };
 }
 
+test('jogo usa o destaque e mantém as câmeras em miniaturas', () => {
+  const { layout, remoteTile, localTile, close } = setup();
+  try {
+    layout.refresh({
+      'remote-main': { active: true, label: 'Convidado' },
+      'local-main': { active: true, label: 'Host' },
+    });
+    layout.setGameFocused(true);
+    assert.equal(remoteTile.hidden, false);
+    assert.equal(localTile.hidden, false);
+    assert.equal(remoteTile.classList.contains('floating'), true);
+    assert.equal(localTile.classList.contains('floating'), true);
+    layout.setGameFocused(false);
+    assert.equal(remoteTile.classList.contains('focused'), true);
+  } finally {
+    close();
+  }
+});
+
 test('foco troca ao clicar e tela nova assume destaque, para host ou convidado', () => {
   const ctx = setup();
   try {

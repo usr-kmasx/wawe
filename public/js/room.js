@@ -186,6 +186,7 @@ function start(session) {
   });
 
   const videoLayout = createVideoStage({
+    gameFullscreenButton: $('game-fullscreen'),
     onPictureInPicture: videoPiP.supported ? (key) => videoPiP.toggle(key) : null,
     container: elements.videos,
     overlay: elements.overlay,
@@ -410,16 +411,170 @@ function start(session) {
     }
   });
 
+  let choosingScreen = false;
+  async function claimStage(mode) {
+    if (!socket.connected) throw new Error('A sala está reconectando.');
+    try {
+      return await socket.timeout(4000).emitWithAck('stage:claim', mode);
+    } catch {
+      if (socket.connected) socket.emit('stage:release', mode);
+      throw new Error('O servidor não respondeu ao pedido para usar o palco.');
+    }
+  }
+
   elements.share.addEventListener('click', async () => {
+    if (choosingScreen) return;
+    choosingScreen = true;
     try {
       if (rtc.mediaState.screen) await rtc.stopScreen();
-      else await rtc.startScreen();
+      else {
+        if (!cardGameStage.hidden || state.peer?.media?.screen) {
+          toast('Feche o jogo ou encerre o compartilhamento para liberar o palco.');
+          return;
+        }
+        await rtc.startScreen({ authorize: () => claimStage('screen') });
+      }
     } catch (error) {
       toast(error.message);
+    } finally {
+      if (socket.connected && !rtc.mediaState.screen) socket.emit('stage:release', 'screen');
+      choosingScreen = false;
     }
   });
 
   elements.copyLink.addEventListener('click', copyInvite);
+
+  const gamesButton = $('open-games');
+  const gamesDialog = $('games-dialog');
+  const cardGameStage = $('card-game-stage');
+  const gameFullscreenButton = $('game-fullscreen');
+  const cardGuess = $('card-guess');
+  const guessSlots = cardGuess.parentElement.querySelectorAll('.game-guess-slots span');
+  const confirmCardGuess = $('confirm-card-guess');
+  const cardGameStatus = $('card-game-status');
+  const restartCardGame = $('restart-card-game');
+  const ownCards = $('own-cards');
+  const cardAttempts = $('card-attempts');
+  let cardTurnNumber = 0;
+  let cardRoundId = null;
+
+  gamesButton.addEventListener('click', () => gamesDialog.showModal());
+  const openCardGame = $('open-card-game');
+  openCardGame.addEventListener('click', async () => {
+    openCardGame.disabled = true;
+    let allowed;
+    try {
+      allowed = await claimStage('game');
+    } catch (error) {
+      toast(error.message);
+      gamesDialog.close();
+    }
+    openCardGame.disabled = false;
+    if (state.ended || !gamesDialog.open) {
+      if (allowed && cardGameStage.hidden && socket.connected) socket.emit('stage:release', 'game');
+      return;
+    }
+    gamesDialog.close();
+    if (!allowed) {
+      toast('Encerre o compartilhamento de tela para abrir o jogo.');
+      return;
+    }
+    setCardGameVisible(true);
+    $('card-game-title').focus();
+    if (socket.connected) socket.emit('cards:open');
+  });
+  $('close-card-game').addEventListener('click', () => {
+    setCardGameVisible(false);
+    if (socket.connected) socket.emit('stage:release', 'game');
+    gamesButton.focus();
+  });
+
+  function setCardGameVisible(visible) {
+    cardGameStage.hidden = !visible;
+    gameFullscreenButton.hidden = !visible;
+    videoLayout.setGameFocused(visible);
+  }
+
+  socket.on('connect', async () => {
+    if (rtc.mediaState.screen && !await claimStage('screen').catch(() => false)) {
+      await rtc.stopScreen().catch(() => {});
+    }
+    if (!cardGameStage.hidden && !await claimStage('game').catch(() => false)) {
+      setCardGameVisible(false);
+      toast('O palco está ocupado.');
+    }
+  });
+
+  function renderCardGame({ cards, attempts, ready, result, yourTurn, turnNumber = 0, roundId = null }) {
+    if (cardRoundId !== roundId) {
+      cardGuess.value = '';
+      renderGuessSlots();
+    }
+    cardRoundId = roundId;
+    cardTurnNumber = turnNumber;
+    ownCards.replaceChildren(...cards.map((digit) => {
+      const card = document.createElement('li');
+      const number = document.createElement('span');
+      number.textContent = digit;
+      card.dataset.digit = digit;
+      card.append(number);
+      return card;
+    }));
+    cardAttempts.replaceChildren(...attempts.map(({ guess, correct }) => {
+      const row = document.createElement('li');
+      const sequence = document.createElement('strong');
+      sequence.textContent = guess;
+      const feedback = document.createElement('span');
+      feedback.textContent = correct
+        ? correct.map((match) => match ? 'Correto' : 'Errado').join(' · ')
+        : 'Aguardando confirmação do outro jogador…';
+      row.append(sequence, feedback);
+      return row;
+    }));
+    cardGuess.disabled = confirmCardGuess.disabled = !ready || !yourTurn || Boolean(result);
+    restartCardGame.hidden = result !== 'won';
+    restartCardGame.disabled = !ready;
+    cardGameStatus.textContent = result === 'won' ? 'Você ganhou!'
+      : result === 'lost' ? 'O adversário ganhou.'
+        : !ready ? 'Aguardando o outro jogador…'
+          : yourTurn ? 'Sua vez.' : 'Aguardando a jogada do outro jogador…';
+  }
+
+  socket.on('cards:state', renderCardGame);
+  socket.on('room:state', () => {
+    if (!cardGameStage.hidden) socket.emit('cards:open');
+  });
+  socket.on('disconnect', () => {
+    cardGuess.disabled = confirmCardGuess.disabled = true;
+    restartCardGame.disabled = true;
+    cardGameStatus.textContent = 'Reconectando…';
+  });
+  restartCardGame.addEventListener('click', () => {
+    if (socket.connected) socket.emit('cards:restart', cardRoundId);
+  });
+  function renderGuessSlots() {
+    guessSlots.forEach((slot, index) => {
+      slot.textContent = cardGuess.value[index] ?? '';
+    });
+  }
+  cardGuess.addEventListener('input', () => {
+    const digits = cardGuess.value.replace(/[^0-9]/g, '').slice(0, 4);
+    if (cardGuess.value !== digits) cardGuess.value = digits;
+    renderGuessSlots();
+  });
+  $('card-guess-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!socket.connected || cardGuess.disabled || !/^[0-9]{4}$/.test(cardGuess.value)) return;
+    socket.emit('cards:guess', {
+      guess: cardGuess.value,
+      turnNumber: cardTurnNumber,
+      roundId: cardRoundId,
+    });
+    cardGuess.disabled = confirmCardGuess.disabled = true;
+    cardGuess.value = '';
+    renderGuessSlots();
+  });
+  renderCardGame({ cards: [], attempts: [], ready: false, result: null });
 
   elements.lock.addEventListener('click', () => {
     socket.emit(state.locked ? 'host:unlock' : 'host:lock');
@@ -630,6 +785,7 @@ function start(session) {
       'remote-main': {
         active: Boolean(state.peer),
         screen: Boolean(remote?.screen),
+        placeholder: !remote?.screen && !remote?.cam,
         label: remote?.screen ? `${state.peer.name} · tela` : state.peer?.name || 'Convidado',
       },
       'remote-camera': {
@@ -870,6 +1026,9 @@ function start(session) {
   }
 
   function endSession(title, text) {
+    gamesDialog.close();
+    setCardGameVisible(false);
+    gamesButton.disabled = true;
     if (state.ended) return;
     state.ended = true;
     clearTimeout(statusTimer);

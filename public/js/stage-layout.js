@@ -2,13 +2,14 @@
  * Layout local das transmissões. Não altera as trilhas WebRTC nem envia
  * mensagens ao outro participante: cada navegador escolhe seu próprio foco.
  */
-export function createVideoStage({ container, tiles, overlay, onPictureInPicture = null }) {
+export function createVideoStage({ container, tiles, overlay, onPictureInPicture = null, gameFullscreenButton = null }) {
   const order = ['remote-main', 'local-main', 'remote-camera', 'local-camera'];
   const nodes = new Map();
   const geometry = new Map(); // Preferência do usuário (não é reduzida pelo refluxo).
   const renderedGeometry = new Map(); // Posições temporárias sem colisões.
   const videoDimensionListeners = [];
   let focused = null;
+  let gameFocused = false;
   let active = new Map();
   let screens = new Set();
   let moving = false;
@@ -112,15 +113,19 @@ export function createVideoStage({ container, tiles, overlay, onPictureInPicture
   function syncFullscreenButtons() {
     const stageFullscreen = document.fullscreenElement === container;
     for (const [key, { fullscreen }] of nodes) {
-      const isFullscreen = stageFullscreen && key === focused;
-      fullscreen.setAttribute('aria-label', isFullscreen ? 'Sair da tela cheia' : 'Entrar em tela cheia');
-      fullscreen.title = isFullscreen ? 'Sair da tela cheia' : 'Tela cheia';
-      fullscreen.setAttribute('aria-pressed', String(isFullscreen));
+      syncFullscreenButton(fullscreen, stageFullscreen && key === focused);
     }
+    if (gameFullscreenButton) syncFullscreenButton(gameFullscreenButton, stageFullscreen);
   }
 
-  async function toggleFullscreen(key) {
-    if (!nodes.has(key) || focused !== key || !active.get(key)?.active) return;
+  function syncFullscreenButton(button, isFullscreen) {
+    button.setAttribute('aria-label', isFullscreen ? 'Sair da tela cheia' : 'Entrar em tela cheia');
+    button.title = isFullscreen ? 'Sair da tela cheia' : 'Tela cheia';
+    button.setAttribute('aria-pressed', String(isFullscreen));
+  }
+
+  async function toggleFullscreen(key = null) {
+    if (key !== null && (focused !== key || !active.get(key)?.active)) return;
     try {
       if (document.fullscreenElement === container) {
         await document.exitFullscreen();
@@ -141,6 +146,8 @@ export function createVideoStage({ container, tiles, overlay, onPictureInPicture
   }
 
   document.addEventListener('fullscreenchange', onFullscreenChange);
+  const toggleGameFullscreen = () => toggleFullscreen();
+  gameFullscreenButton?.addEventListener('click', toggleGameFullscreen);
   syncFullscreenButtons();
 
   function hideControls() {
@@ -311,7 +318,7 @@ export function createVideoStage({ container, tiles, overlay, onPictureInPicture
     const size = initialSize();
     const places = [
       { x: width - gap - size.w, y: gap },
-      { x: width - gap - size.w, y: height - gap - size.h },
+      { x: gameFocused ? gap : width - gap - size.w, y: height - gap - size.h },
       { x: gap, y: height - gap - size.h },
     ];
     return fit({ ...places[index % places.length], ...size });
@@ -406,7 +413,10 @@ export function createVideoStage({ container, tiles, overlay, onPictureInPicture
 
   function render() {
     let floatingIndex = 0;
-    const floating = order.filter((key) => active.get(key)?.active && key !== focused);
+    const floating = order.filter((key) => {
+      const info = active.get(key);
+      return info?.active && (gameFocused ? !info.placeholder : key !== focused);
+    });
     const original = new Map(floating.map((key, index) => [key,
       fitCamera(preferredPosition(key, index), key)]));
     renderedGeometry.clear();
@@ -471,7 +481,7 @@ export function createVideoStage({ container, tiles, overlay, onPictureInPicture
     for (const key of order) {
       const item = nodes.get(key);
       const info = active.get(key);
-      const isActive = !!info?.active;
+      const isActive = Boolean(info?.active && !(gameFocused && info.placeholder));
       item.tile.hidden = !isActive;
       if (!isActive) {
         item.tile.classList.remove('controls-visible');
@@ -479,7 +489,7 @@ export function createVideoStage({ container, tiles, overlay, onPictureInPicture
         continue;
       }
       item.label.textContent = info.label;
-      const isFocused = key === focused;
+      const isFocused = !gameFocused && key === focused;
       item.tile.classList.toggle('focused', isFocused);
       item.tile.classList.toggle('floating', !isFocused);
       const aspect = cameraAspect(key);
@@ -518,6 +528,7 @@ export function createVideoStage({ container, tiles, overlay, onPictureInPicture
   }
 
   function select(key) {
+    if (gameFocused) return;
     if (!active.get(key)?.active || key === focused) return;
     focused = key;
     hideControls();
@@ -622,6 +633,11 @@ export function createVideoStage({ container, tiles, overlay, onPictureInPicture
 
   return {
     refresh,
+    setGameFocused(value) {
+      gameFocused = value;
+      container.classList.toggle('game-focused', value);
+      render();
+    },
     destroy: () => {
       observer?.disconnect();
       for (const [video, onDimensions] of videoDimensionListeners) {
@@ -634,6 +650,7 @@ export function createVideoStage({ container, tiles, overlay, onPictureInPicture
       container.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('keydown', onEscape, true);
       document.removeEventListener('fullscreenchange', onFullscreenChange);
+      gameFullscreenButton?.removeEventListener('click', toggleGameFullscreen);
     },
   };
 }

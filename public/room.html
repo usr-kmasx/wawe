@@ -130,6 +130,39 @@
           <button class="primary" id="overlay-action" type="button" hidden></button>
         </div>
       </div>
+      <section class="game-stage" id="card-game-stage" aria-labelledby="card-game-title" hidden>
+        <header class="game-header">
+          <h2 id="card-game-title" tabindex="-1">Adivinhe a carta</h2>
+          <button class="ghost" id="close-card-game" type="button">Voltar ao vídeo</button>
+        </header>
+        <div class="game-board">
+          <h3>Suas cartas</h3>
+          <ol class="game-cards" id="own-cards" aria-label="Suas cartas em ordem"></ol>
+          <form class="game-guess" id="card-guess-form">
+            <label for="card-guess">Sua tentativa</label>
+            <div class="game-guess-cards">
+              <div class="game-guess-slots" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
+              </div>
+              <input id="card-guess" type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]{4}" required disabled>
+            </div>
+            <button class="primary" id="confirm-card-guess" type="submit" disabled>Confirmar</button>
+          </form>
+          <div class="game-status">
+            <p class="muted" id="card-game-status" role="status"></p>
+            <button class="ghost game-toggle" id="restart-card-game" type="button" aria-label="Reiniciar com novas cartas" title="Reiniciar com novas cartas" hidden>
+              <svg class="chat-gamepad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 11a8 8 0 1 1 2 7m-2-7V5m0 6h6"/>
+              </svg>
+            </button>
+          </div>
+          <h3>Suas tentativas</h3>
+          <ol class="game-attempts" id="card-attempts" aria-live="polite"></ol>
+        </div>
+      </section>
+      <button class="game-fullscreen" id="game-fullscreen" type="button" aria-label="Entrar em tela cheia" title="Tela cheia" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3"/></svg>
+      </button>
     </section>
 
     <aside class="side">
@@ -159,6 +192,12 @@
       <section class="chat" aria-label="Chat">
         <header class="chat-head">
           <h2>Chat</h2>
+          <button class="ghost game-toggle" id="open-games" type="button" aria-haspopup="dialog" aria-controls="games-dialog" aria-label="Mini-jogos" title="Mini-jogos">
+            <svg class="chat-gamepad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 6h10a4 4 0 0 1 3.9 3.2l1.1 5.6a2.5 2.5 0 0 1-4.2 2.3L15.5 15h-7l-2.3 2.1A2.5 2.5 0 0 1 2 14.8l1.1-5.6A4 4 0 0 1 7 6Z"/>
+              <path d="M6 10.5h4m-2-2v4m7.5-2h.01m3 2h.01"/>
+            </svg>
+          </button>
         </header>
 
         <div class="messages" id="messages" aria-live="polite"></div>
@@ -170,6 +209,19 @@
       </section>
     </aside>
   </main>
+
+  <dialog class="games-dialog" id="games-dialog" aria-labelledby="games-title">
+    <header class="game-header">
+      <h2 id="games-title">Mini-jogos</h2>
+      <form method="dialog">
+        <button class="ghost" type="submit" autofocus>Fechar</button>
+      </form>
+    </header>
+    <button class="ghost game-thumbnail" id="open-card-game" type="button">
+      <img src="/adivinhe-a-carta.webp?v=2" alt="" width="288" height="512">
+      <span>Adivinhe a carta</span>
+    </button>
+  </dialog>
 
   <div class="toast" id="toast" role="status" hidden></div>
 

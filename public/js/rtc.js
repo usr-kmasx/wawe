@@ -336,7 +336,7 @@ export class PeerSession {
     }
   }
 
-  async startScreen({ includeAudio = true } = {}) {
+  async startScreen({ includeAudio = true, authorize = null } = {}) {
     if (this.screenTrack) return this.mediaState;
     if (!navigator.mediaDevices?.getDisplayMedia) {
       throw new Error('Seu navegador não suporta compartilhar tela.');
@@ -355,6 +355,13 @@ export class PeerSession {
         throw new Error('Compartilhamento de tela cancelado.');
       }
       throw this.#friendlyError(error, 'tela');
+    }
+
+    try {
+      if (authorize && !await authorize()) throw new Error('O palco está ocupado.');
+    } catch (error) {
+      stream.getTracks().forEach((track) => track.stop());
+      throw error;
     }
 
     this.screenTrack = stream.getVideoTracks()[0] || null;
