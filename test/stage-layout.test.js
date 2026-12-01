@@ -91,9 +91,10 @@ function setup({ fakeClock = false, onPictureInPicture = null } = {}) {
   const remoteCameraVideo = new FakeElement('remote-camera');
   const localCameraVideo = new FakeElement('local-camera');
   const overlay = new FakeElement('overlay');
+  const gameFullscreenButton = new FakeElement('button');
   container.append(remoteTile, localTile, overlay);
   const layout = createVideoStage({
-    container, overlay, onPictureInPicture,
+    container, overlay, onPictureInPicture, gameFullscreenButton,
     tiles: {
       'remote-main': { tile: remoteTile, video: remoteMainVideo, label: new FakeElement() },
       'local-main': { tile: localTile, video: localMainVideo, label: new FakeElement() },
@@ -123,7 +124,7 @@ function setup({ fakeClock = false, onPictureInPicture = null } = {}) {
     'remote-camera': remoteCameraVideo, 'local-camera': localCameraVideo,
   };
   return { layout, byKey, remoteTile, localTile, videos,
-    documentElement, container, tick, close };
+    documentElement, container, gameFullscreenButton, tick, close };
 }
 
 test('jogo usa o destaque e mantém as câmeras em miniaturas', () => {
@@ -871,5 +872,38 @@ test('redimensionar miniatura encaixada no canto mantém ancoragem no fullscreen
     assert.equal(fullscreen.y + fullscreen.h, 768 - 16);
     assert.equal(fullscreen.w, afterResize.w);
     approxRatio(ctx.localTile, 16 / 9, 'resized fullscreen camera');
+  } finally { ctx.close(); }
+});
+
+test('sem tela cheia do palco, o jogo expande e volta ao fechar', () => {
+  const ctx = setup();
+  try {
+    ctx.layout.setGameFocused(true);
+    ctx.gameFullscreenButton.dispatch('click');
+    assert.equal(ctx.container.classList.contains('game-expanded'), true);
+    assert.equal(ctx.gameFullscreenButton.attributes.get('aria-pressed'), 'true');
+    ctx.gameFullscreenButton.dispatch('click');
+    assert.equal(ctx.container.classList.contains('game-expanded'), false);
+    ctx.gameFullscreenButton.dispatch('click');
+    ctx.layout.setGameFocused(false);
+    assert.equal(ctx.container.classList.contains('game-expanded'), false);
+  } finally { ctx.close(); }
+});
+
+test('sem tela cheia do palco, o vídeo expande na página e sai ao desligar', () => {
+  const ctx = setup();
+  try {
+    ctx.documentElement.fullscreenEnabled = false;
+    ctx.layout.refresh({ 'remote-main': { active: true, label: 'Convidado' } });
+    const button = ctx.remoteTile.children.find(child => child.className === 'feed-fullscreen');
+    button.dispatch('click');
+    assert.equal(ctx.container.classList.contains('video-expanded'), true);
+    assert.equal(button.attributes.get('aria-pressed'), 'true');
+    button.dispatch('click');
+    assert.equal(ctx.container.classList.contains('video-expanded'), false);
+    button.dispatch('click');
+    ctx.layout.refresh({ 'remote-main': { active: true, placeholder: true, label: 'Convidado' } });
+    assert.equal(ctx.container.classList.contains('video-expanded'), false);
+    assert.equal(button.attributes.get('aria-pressed'), 'false');
   } finally { ctx.close(); }
 });

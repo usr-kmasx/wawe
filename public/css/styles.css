@@ -740,7 +740,10 @@ body.room {
 }
 
 .game-board {
+  display: grid;
+  grid-template-rows: repeat(5, auto) minmax(0, 1fr);
   width: min(100%, 420px);
+  min-height: 0;
   margin-inline: auto;
 }
 
@@ -766,12 +769,27 @@ body.room {
   height: 19px;
 }
 
-.videos:fullscreen .game-stage {
+.videos:is(.game-expanded, .video-expanded) {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  z-index: 100;
+  padding: 0;
+}
+
+html:has(.videos:is(.game-expanded, .video-expanded)),
+body:has(.videos:is(.game-expanded, .video-expanded)) {
+  overflow: hidden;
+}
+
+.videos:fullscreen .game-stage,
+.videos.game-expanded .game-stage {
   inset: 0;
   border-radius: 0;
 }
 
-.videos:fullscreen .game-fullscreen {
+.videos:fullscreen .game-fullscreen,
+.videos.game-expanded .game-fullscreen {
   right: 16px;
   bottom: 16px;
 }
@@ -887,8 +905,12 @@ body.room {
 }
 
 .game-attempts {
+  min-height: 0;
   margin: 8px 0 12px;
   padding-inline-start: 24px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
 }
 
 .game-attempts li {
@@ -1081,7 +1103,8 @@ body.room {
   padding: 0;
   background: #000;
 }
-.videos.custom-stage:fullscreen .tile.stage-feed.focused {
+.videos.custom-stage:fullscreen .tile.stage-feed.focused,
+.videos.custom-stage.video-expanded .tile.stage-feed.focused {
   inset: 0;
   border: none;
   border-radius: 0;
@@ -1421,6 +1444,21 @@ body.room {
 .videos.custom-stage .tile.stage-feed.native-camera-ratio .video {
   object-fit: contain;
 }
-.videos.custom-stage:fullscreen .tile.stage-feed.focused.native-camera-ratio {
+.videos.custom-stage:fullscreen .tile.stage-feed.focused.native-camera-ratio,
+.videos.custom-stage.video-expanded .tile.stage-feed.focused.native-camera-ratio {
   outline: none;
+}
+
+.videos.custom-stage.video-expanded {
+  background: #000;
+}
+
+.videos.custom-stage.video-expanded .tile.stage-feed.floating {
+  display: none;
+}
+
+.videos.custom-stage.video-expanded .tile.stage-feed.focused .feed-fullscreen {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }

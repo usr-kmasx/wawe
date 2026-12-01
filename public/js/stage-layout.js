@@ -113,9 +113,13 @@ export function createVideoStage({ container, tiles, overlay, onPictureInPicture
   function syncFullscreenButtons() {
     const stageFullscreen = document.fullscreenElement === container;
     for (const [key, { fullscreen }] of nodes) {
-      syncFullscreenButton(fullscreen, stageFullscreen && key === focused);
+      syncFullscreenButton(fullscreen,
+        key === focused && (stageFullscreen || container.classList.contains('video-expanded')));
     }
-    if (gameFullscreenButton) syncFullscreenButton(gameFullscreenButton, stageFullscreen);
+    if (gameFullscreenButton) {
+      syncFullscreenButton(gameFullscreenButton,
+        stageFullscreen || container.classList.contains('game-expanded'));
+    }
   }
 
   function syncFullscreenButton(button, isFullscreen) {
@@ -126,16 +130,47 @@ export function createVideoStage({ container, tiles, overlay, onPictureInPicture
 
   async function toggleFullscreen(key = null) {
     if (key !== null && (focused !== key || !active.get(key)?.active)) return;
+    if (key !== null && container.classList.contains('video-expanded')) {
+      setVideoExpanded(false);
+      return;
+    }
+    if (key === null && container.classList.contains('game-expanded')) {
+      setGameExpanded(false);
+      return;
+    }
     try {
       if (document.fullscreenElement === container) {
         await document.exitFullscreen();
-      } else if (container.requestFullscreen) {
+        syncFullscreenButtons();
+        return;
+      }
+      if (document.fullscreenEnabled !== false && container.requestFullscreen) {
         // Ampliar o palco (não a tile), mantendo as miniaturas no mesmo layout.
         await container.requestFullscreen();
+        syncFullscreenButtons();
+        return;
       }
     } catch {
-      // O navegador pode não permitir tela cheia; mantém o layout intacto.
+      if (document.fullscreenElement === container) return;
     }
+
+    if (key === null) {
+      if (gameFocused) setGameExpanded(true);
+      return;
+    }
+    const feed = active.get(key);
+    if (feed?.active && !feed.placeholder && focused === key && !gameFocused) {
+      setVideoExpanded(true);
+    }
+  }
+
+  function setVideoExpanded(expanded) {
+    container.classList.toggle('video-expanded', expanded);
+    render();
+  }
+
+  function setGameExpanded(expanded) {
+    container.classList.toggle('game-expanded', expanded);
     syncFullscreenButtons();
   }
 
@@ -202,7 +237,11 @@ export function createVideoStage({ container, tiles, overlay, onPictureInPicture
   }
 
   function onEscape(event) {
-    if (event.key === 'Escape') hideControls();
+    if (event.key === 'Escape') {
+      hideControls();
+      if (container.classList.contains('game-expanded')) setGameExpanded(false);
+      if (container.classList.contains('video-expanded')) setVideoExpanded(false);
+    }
   }
 
   document.addEventListener('pointerdown', onPointerDown, true);
@@ -501,7 +540,8 @@ export function createVideoStage({ container, tiles, overlay, onPictureInPicture
           // Câmera em destaque: a moldura também segue o formato original.
           // O palco pode ter área vazia, mas não há faixas dentro do vídeo.
           const { width, height, gap } = bounds();
-          const margin = document.fullscreenElement === container ? 0 : gap;
+          const expanded = document.fullscreenElement === container || container.classList.contains('video-expanded');
+          const margin = expanded ? 0 : gap;
           const w = Math.max(1, Math.min(width - margin * 2,
             (height - margin * 2) * aspect));
           const h = Math.max(1, w / aspect);
@@ -531,12 +571,14 @@ export function createVideoStage({ container, tiles, overlay, onPictureInPicture
     if (gameFocused) return;
     if (!active.get(key)?.active || key === focused) return;
     focused = key;
+    container.classList.remove('video-expanded');
     hideControls();
     render();
   }
 
   function refresh(next) {
     const previousScreens = screens;
+    const previousFocus = focused;
     active = new Map(order.map((key) => [key, next[key] || { active: false }]));
     const enabled = order.filter((key) => active.get(key).active);
     screens = new Set(enabled.filter((key) => active.get(key).screen));
@@ -547,6 +589,10 @@ export function createVideoStage({ container, tiles, overlay, onPictureInPicture
     } else if (!active.get(focused)?.active) {
       focused = enabled.find((key) => active.get(key).screen) || enabled[0] || null;
       hideControls();
+    }
+    if (focused !== previousFocus || active.get(focused)?.placeholder
+        || previousScreens.has(focused) !== screens.has(focused)) {
+      container.classList.remove('video-expanded');
     }
     render();
   }
@@ -636,6 +682,8 @@ export function createVideoStage({ container, tiles, overlay, onPictureInPicture
     setGameFocused(value) {
       gameFocused = value;
       container.classList.toggle('game-focused', value);
+      if (value) container.classList.remove('video-expanded');
+      else setGameExpanded(false);
       render();
     },
     destroy: () => {
@@ -644,6 +692,7 @@ export function createVideoStage({ container, tiles, overlay, onPictureInPicture
         video.removeEventListener('loadedmetadata', onDimensions);
         video.removeEventListener('resize', onDimensions);
       }
+      container.classList.remove('game-expanded', 'video-expanded');
       container.classList.remove('cursor-idle');
       clearTimeout(hideControlsTimer);
       document.removeEventListener('pointerdown', onPointerDown, true);

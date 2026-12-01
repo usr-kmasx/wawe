@@ -506,7 +506,10 @@ function start(session) {
   });
 
   function renderCardGame({ cards, attempts, ready, result, yourTurn, turnNumber = 0, roundId = null }) {
-    if (cardRoundId !== roundId) {
+    const newGame = cardRoundId !== roundId;
+    const attemptsChanged = newGame || attempts.length !== cardAttempts.childElementCount
+      || Math.floor(turnNumber / 2) !== Math.floor(cardTurnNumber / 2);
+    if (newGame) {
       cardGuess.value = '';
       renderGuessSlots();
     }
@@ -520,17 +523,19 @@ function start(session) {
       card.append(number);
       return card;
     }));
-    cardAttempts.replaceChildren(...attempts.map(({ guess, correct }) => {
-      const row = document.createElement('li');
-      const sequence = document.createElement('strong');
-      sequence.textContent = guess;
-      const feedback = document.createElement('span');
-      feedback.textContent = correct
-        ? correct.map((match) => match ? 'Correto' : 'Errado').join(' · ')
-        : 'Aguardando confirmação do outro jogador…';
-      row.append(sequence, feedback);
-      return row;
-    }));
+    if (attemptsChanged) {
+      cardAttempts.replaceChildren(...attempts.map(({ guess, correct }) => {
+        const row = document.createElement('li');
+        const sequence = document.createElement('strong');
+        sequence.textContent = guess;
+        const feedback = document.createElement('span');
+        feedback.textContent = correct
+          ? correct.map((match) => match ? 'Correto' : 'Errado').join(' · ')
+          : 'Aguardando confirmação do outro jogador…';
+        row.append(sequence, feedback);
+        return row;
+      }));
+    }
     cardGuess.disabled = confirmCardGuess.disabled = !ready || !yourTurn || Boolean(result);
     restartCardGame.hidden = result !== 'won';
     restartCardGame.disabled = !ready;
@@ -538,6 +543,7 @@ function start(session) {
       : result === 'lost' ? 'O adversário ganhou.'
         : !ready ? 'Aguardando o outro jogador…'
           : yourTurn ? 'Sua vez.' : 'Aguardando a jogada do outro jogador…';
+    if (attemptsChanged) cardAttempts.scrollTop = cardAttempts.scrollHeight;
   }
 
   socket.on('cards:state', renderCardGame);
