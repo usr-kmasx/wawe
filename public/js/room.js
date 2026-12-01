@@ -455,7 +455,7 @@ function start(session) {
   const restartCardGame = $('restart-card-game');
   const ownCards = $('own-cards');
   const cardAttempts = $('card-attempts');
-  let cardTurnNumber = 0;
+  let cardAttemptNumber = 0;
   let cardRoundId = null;
 
   gamesButton.addEventListener('click', () => gamesDialog.showModal());
@@ -505,16 +505,16 @@ function start(session) {
     }
   });
 
-  function renderCardGame({ cards, attempts, ready, result, yourTurn, turnNumber = 0, roundId = null }) {
+  function renderCardGame({ cards, attempts, ready, result, canGuess, attemptNumber = 0, roundId = null }) {
     const newGame = cardRoundId !== roundId;
     const attemptsChanged = newGame || attempts.length !== cardAttempts.childElementCount
-      || Math.floor(turnNumber / 2) !== Math.floor(cardTurnNumber / 2);
+      || attemptNumber !== cardAttemptNumber;
     if (newGame) {
       cardGuess.value = '';
       renderGuessSlots();
     }
     cardRoundId = roundId;
-    cardTurnNumber = turnNumber;
+    cardAttemptNumber = attemptNumber;
     ownCards.replaceChildren(...cards.map((digit) => {
       const card = document.createElement('li');
       const number = document.createElement('span');
@@ -536,13 +536,14 @@ function start(session) {
         return row;
       }));
     }
-    cardGuess.disabled = confirmCardGuess.disabled = !ready || !yourTurn || Boolean(result);
-    restartCardGame.hidden = result !== 'won';
+    cardGuess.disabled = confirmCardGuess.disabled = !canGuess;
+    restartCardGame.hidden = result !== 'won' && result !== 'draw';
     restartCardGame.disabled = !ready;
     cardGameStatus.textContent = result === 'won' ? 'Você ganhou!'
       : result === 'lost' ? 'O adversário ganhou.'
-        : !ready ? 'Aguardando o outro jogador…'
-          : yourTurn ? 'Sua vez.' : 'Aguardando a jogada do outro jogador…';
+        : result === 'draw' ? 'Empate!'
+          : !ready ? 'Aguardando o outro jogador…'
+            : canGuess ? 'Enviem seus palpites.' : 'Aguardando o palpite do outro jogador…';
     if (attemptsChanged) cardAttempts.scrollTop = cardAttempts.scrollHeight;
   }
 
@@ -573,7 +574,7 @@ function start(session) {
     if (!socket.connected || cardGuess.disabled || !/^[0-9]{4}$/.test(cardGuess.value)) return;
     socket.emit('cards:guess', {
       guess: cardGuess.value,
-      turnNumber: cardTurnNumber,
+      attemptNumber: cardAttemptNumber,
       roundId: cardRoundId,
     });
     cardGuess.disabled = confirmCardGuess.disabled = true;

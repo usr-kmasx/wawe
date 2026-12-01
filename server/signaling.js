@@ -6,7 +6,7 @@ function dealCardHand() {
 }
 
 function createCardRound(players = {}) {
-  return { id: crypto.randomUUID(), players, winner: null, turn: 'host', turnNumber: 0 };
+  return { id: crypto.randomUUID(), players, winner: null, attemptNumber: 0 };
 }
 const CHAT_WINDOW_MS = 10_000;
 const CHAT_MAX_MESSAGES = 12;
@@ -125,6 +125,7 @@ export function attachSignaling(io, {
   function emitCardGame(room) {
     const game = (room.guest && cardGames.get(room.guest)) || soloCardGames.get(room);
     const online = Boolean(hostSocketId(room) && guestSocketId(room));
+    const ready = Boolean(online && game?.players.host && game.players.guest);
     for (const role of ['host', 'guest']) {
       const id = role === 'host' ? hostSocketId(room) : guestSocketId(room);
       if (!id) continue;
@@ -133,13 +134,14 @@ export function attachSignaling(io, {
         cards: player?.cards ?? [],
         attempts: player?.attempts.map(({ guess, correct }, index) => ({
           guess,
-          correct: index < Math.floor(game.turnNumber / 2) ? correct : null,
+          correct: index < game.attemptNumber ? correct : null,
         })) ?? [],
-        ready: Boolean(online && game?.players.host && game.players.guest),
-        yourTurn: game?.turn === role,
+        ready,
+        canGuess: ready && !game.winner && player.attempts.length === game.attemptNumber,
         roundId: game?.id ?? null,
-        turnNumber: game?.turnNumber ?? 0,
-        result: game?.winner ? (game.winner === role ? 'won' : 'lost') : null,
+        attemptNumber: game?.attemptNumber ?? 0,
+        result: game?.winner === 'draw' ? 'draw'
+          : game?.winner ? (game.winner === role ? 'won' : 'lost') : null,
       });
     }
   }
@@ -297,7 +299,7 @@ export function attachSignaling(io, {
       const activeRoom = cardRoom();
       if (!hostSocketId(activeRoom) || !guestSocketId(activeRoom)) return;
       const game = cardGames.get(activeRoom.guest);
-      if (!game || game.winner !== session.role || game.id !== roundId) return;
+      if (!game || game.id !== roundId || (game.winner !== session.role && game.winner !== 'draw')) return;
       cardGames.set(activeRoom.guest, createCardRound({
         host: dealCardHand(),
         guest: dealCardHand(),
@@ -312,20 +314,22 @@ export function attachSignaling(io, {
       if (!hostSocketId(activeRoom) || !guestSocketId(activeRoom)) return;
       const game = cardGames.get(activeRoom.guest);
       if (!game?.players.host || !game.players.guest || game.winner) return;
-      if (game.id !== payload.roundId || game.turn !== session.role
-        || payload.turnNumber !== game.turnNumber) return;
+      const player = game.players[session.role];
+      if (game.id !== payload.roundId || payload.attemptNumber !== game.attemptNumber
+        || player.attempts.length !== game.attemptNumber) return;
 
       const opponentRole = isHost ? 'guest' : 'host';
       const opponent = game.players[opponentRole];
       const correct = opponent.cards.map((digit, index) => digit === Number(guess[index]));
-      game.players[session.role].attempts.push({ guess, correct });
-      if (!isHost) {
-        const hostCorrect = opponent.attempts.at(-1).correct;
-        if (hostCorrect.every(Boolean)) game.winner = 'host';
-        else if (correct.every(Boolean)) game.winner = 'guest';
+      player.attempts.push({ guess, correct });
+      if (opponent.attempts.length === player.attempts.length) {
+        const playerWon = correct.every(Boolean);
+        const opponentWon = opponent.attempts.at(-1).correct.every(Boolean);
+        if (playerWon && opponentWon) game.winner = 'draw';
+        else if (playerWon) game.winner = session.role;
+        else if (opponentWon) game.winner = opponentRole;
+        game.attemptNumber += 1;
       }
-      game.turn = opponentRole;
-      game.turnNumber += 1;
       emitCardGame(activeRoom);
     });
 
