@@ -685,6 +685,13 @@ body.room {
   gap: 12px;
 }
 
+.game-thumbnails {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 96px));
+  gap: 12px;
+  margin-top: 16px;
+}
+
 .game-thumbnail {
   position: relative;
   aspect-ratio: 9 / 16;
@@ -694,8 +701,7 @@ body.room {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--panel-2);
-  width: 96px;
-  margin-top: 16px;
+  width: 100%;
   padding: 0;
   overflow: hidden;
 }
