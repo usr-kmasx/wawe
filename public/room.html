@@ -160,6 +160,22 @@
           <ol class="game-attempts" id="card-attempts" aria-labelledby="card-attempts-title" aria-live="polite" tabindex="0"></ol>
         </div>
       </section>
+      <section class="game-stage" id="tic-tac-stage" aria-labelledby="tic-tac-title" hidden>
+        <header class="game-header">
+          <h2 id="tic-tac-title" tabindex="-1">Tic Tac</h2>
+          <button class="ghost" id="close-tic-tac" type="button">Voltar ao vídeo</button>
+        </header>
+        <div class="tic-tac-board">
+          <p id="tic-tac-status" role="status">Aguardando o outro jogador abrir o Tic Tac…</p>
+          <div class="tic-tac-controls">
+            <span id="tic-tac-time" role="timer">Seu tempo: 0,0 / 60 s</span>
+            <span id="tic-tac-hits">Seus acertos: 0</span>
+            <button class="primary" id="tic-tac-select" type="button" disabled>Sortear número</button>
+            <button class="ghost" id="tic-tac-restart" type="button" hidden>Jogar novamente</button>
+          </div>
+          <div class="tic-tac-grid" id="tic-tac-grid" aria-label="Tabuleiro de números"></div>
+        </div>
+      </section>
       <button class="game-fullscreen" id="game-fullscreen" type="button" aria-label="Entrar em tela cheia" title="Tela cheia" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3"/></svg>
       </button>
@@ -221,6 +237,7 @@
       <img src="/adivinhe-a-carta.webp?v=2" alt="" width="288" height="512">
       <span>Adivinhe a carta</span>
     </button>
+    <button class="ghost" id="open-tic-tac" type="button">Tic Tac</button>
   </dialog>
 
   <div class="toast" id="toast" role="status" hidden></div>

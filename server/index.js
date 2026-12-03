@@ -80,6 +80,10 @@ async function main() {
   } else if (config.tunnel) {
     tunnelProcess = startTunnel({
       port,
+      onPending: () => {
+        publicState.tunnel = 'starting';
+        console.log('  túnel: endereço recebido. Aguardando confirmação de acesso público…');
+      },
       onUrl: (url) => {
         publicState.publicUrl = url;
         publicState.tunnel = 'up';
@@ -92,7 +96,7 @@ async function main() {
         publicState.tunnel = 'error';
         publicState.publicUrl = null;
         console.warn(`  túnel: ${error.message}`);
-        console.warn('  a sala continua acessível apenas localmente.');
+        console.warn('  o Wawe continua disponível localmente enquanto o túnel é recuperado.');
       },
     });
   } else {
@@ -107,13 +111,7 @@ async function main() {
     shuttingDown = true;
     console.log(`\n  encerrando (${signal})...`);
 
-    if (tunnelProcess) {
-      try {
-        tunnelProcess.kill('SIGTERM');
-      } catch {
-        // já encerrado
-      }
-    }
+    tunnelProcess?.stop();
 
     try {
       await instance.close();

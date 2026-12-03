@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { createTicTac, expireTicTac, playTicTac, ticTacState } from './tic-tac.js';
 import { cleanMessage, cleanText, getClientIp } from './security.js';
 
 function dealCardHand() {
@@ -32,6 +33,8 @@ export function attachSignaling(io, {
   const pendingTimers = new Set();
   const cardGames = new WeakMap();
   const soloCardGames = new WeakMap();
+  const ticTacGames = new WeakMap();
+  const ticTacTimers = new WeakMap();
 
   function schedule(fn, delay) {
     const timer = setTimeout(() => {
@@ -120,6 +123,40 @@ export function attachSignaling(io, {
       if (socket) socket.emit('room:state', buildState(room, socket));
     }
     emitCardGame(room);
+    emitTicTac(room);
+  }
+
+  function emitTicTac(room) {
+    const host = hostSocketId(room);
+    const guest = guestSocketId(room);
+    const ready = Boolean(host && guest
+      && io.sockets.sockets.get(host)?.data.ticTacOpen
+      && io.sockets.sockets.get(guest)?.data.ticTacOpen);
+    const game = room.guest && ticTacGames.get(room.guest);
+    const now = Date.now();
+    for (const [role, id] of [['host', host], ['guest', guest]]) {
+      if (io.sockets.sockets.get(id)?.data.ticTacOpen) {
+        io.to(id).emit('tic-tac:state', { ready, game: game ? ticTacState(game, now, role) : null });
+      }
+    }
+  }
+
+  function stopTicTacTimer(game) {
+    const timer = ticTacTimers.get(game);
+    clearTimeout(timer);
+    pendingTimers.delete(timer);
+    ticTacTimers.delete(game);
+  }
+
+  function scheduleTicTacExpiry(room, game, role) {
+    const state = ticTacState(game, Date.now(), role);
+    const timer = schedule(() => {
+      ticTacTimers.delete(game);
+      if (rooms.getRoom(room.code) !== room || !room.guest || ticTacGames.get(room.guest) !== game) return;
+      if (expireTicTac(game)) emitTicTac(room);
+      else scheduleTicTacExpiry(room, game, role);
+    }, Math.max(1, state.limit - state.elapsed));
+    ticTacTimers.set(game, timer);
   }
 
   function emitCardGame(room) {
@@ -275,6 +312,46 @@ export function attachSignaling(io, {
 
     socket.on('stage:release', (mode) => {
       if (socket.data.stageMode === mode) socket.data.stageMode = null;
+    });
+
+    socket.on('tic-tac:open', () => {
+      const activeRoom = cardRoom();
+      if (!activeRoom || socket.data.stageMode !== 'game') return;
+      socket.data.ticTacOpen = true;
+      if (activeRoom.guest && !ticTacGames.has(activeRoom.guest)) {
+        ticTacGames.set(activeRoom.guest, createTicTac());
+      }
+      emitTicTac(activeRoom);
+    });
+
+    socket.on('tic-tac:close', () => {
+      const activeRoom = cardRoom();
+      if (!activeRoom) return;
+      socket.data.ticTacOpen = false;
+      emitTicTac(activeRoom);
+    });
+
+    socket.on('tic-tac:play', (payload) => {
+      const activeRoom = cardRoom();
+      const host = io.sockets.sockets.get(hostSocketId(activeRoom));
+      const guest = io.sockets.sockets.get(guestSocketId(activeRoom));
+      if (!host?.data.ticTacOpen || !guest?.data.ticTacOpen) return;
+      const game = ticTacGames.get(activeRoom.guest);
+      const role = session.role;
+      if (!game || payload?.id !== game.id || payload.step !== game.players[role].found.length) return;
+      if (expireTicTac(game)) {
+        stopTicTacTimer(game);
+        emitTicTac(activeRoom);
+        return;
+      }
+      if (payload.action === 'restart' && game.winner) {
+        ticTacGames.set(activeRoom.guest, createTicTac(game.starter === 'host' ? 'guest' : 'host'));
+      } else {
+        if (!playTicTac(game, role, payload.action, payload.number)) return;
+        stopTicTacTimer(game);
+        if (payload.action === 'select') scheduleTicTacExpiry(activeRoom, game, role);
+      }
+      emitTicTac(activeRoom);
     });
 
     socket.on('cards:open', () => {

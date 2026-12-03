@@ -1462,3 +1462,38 @@ body:has(.videos:is(.game-expanded, .video-expanded)) {
   visibility: visible;
   pointer-events: auto;
 }
+
+.tic-tac-board {
+  width: min(100%, 25rem);
+  margin-inline: auto;
+  min-height: 0;
+}
+
+.tic-tac-board p {
+  margin: 0 0 0.625rem;
+}
+
+.tic-tac-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.tic-tac-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(4px, 1.4vw, 10px);
+  margin-block: 0.75rem 0.5rem;
+}
+
+.tic-tac-grid button {
+  min-block-size: 44px;
+  padding: 4px;
+  font-weight: 700;
+}
+
+.tic-tac-grid .tic-tac-found {
+  text-decoration: line-through;
+}

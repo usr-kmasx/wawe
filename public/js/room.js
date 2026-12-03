@@ -428,7 +428,7 @@ function start(session) {
     try {
       if (rtc.mediaState.screen) await rtc.stopScreen();
       else {
-        if (!cardGameStage.hidden || state.peer?.media?.screen) {
+        if (isGameVisible() || state.peer?.media?.screen) {
           toast('Feche o jogo ou encerre o compartilhamento para liberar o palco.');
           return;
         }
@@ -447,6 +447,7 @@ function start(session) {
   const gamesButton = $('open-games');
   const gamesDialog = $('games-dialog');
   const cardGameStage = $('card-game-stage');
+  const ticTacStage = $('tic-tac-stage');
   const gameFullscreenButton = $('game-fullscreen');
   const cardGuess = $('card-guess');
   const guessSlots = cardGuess.parentElement.querySelectorAll('.game-guess-slots span');
@@ -459,51 +460,145 @@ function start(session) {
   let cardRoundId = null;
 
   gamesButton.addEventListener('click', () => gamesDialog.showModal());
-  const openCardGame = $('open-card-game');
-  openCardGame.addEventListener('click', async () => {
-    openCardGame.disabled = true;
-    let allowed;
-    try {
-      allowed = await claimStage('game');
-    } catch (error) {
-      toast(error.message);
-      gamesDialog.close();
-    }
-    openCardGame.disabled = false;
-    if (state.ended || !gamesDialog.open) {
-      if (allowed && cardGameStage.hidden && socket.connected) socket.emit('stage:release', 'game');
-      return;
-    }
-    gamesDialog.close();
-    if (!allowed) {
-      toast('Encerre o compartilhamento de tela para abrir o jogo.');
-      return;
-    }
-    setCardGameVisible(true);
-    $('card-game-title').focus();
-    if (socket.connected) socket.emit('cards:open');
-  });
-  $('close-card-game').addEventListener('click', () => {
-    setCardGameVisible(false);
-    if (socket.connected) socket.emit('stage:release', 'game');
-    gamesButton.focus();
-  });
+  const isGameVisible = () => !cardGameStage.hidden || !ticTacStage.hidden;
+  function setVisibleGame(game = null) {
+    cardGameStage.hidden = game !== 'cards';
+    ticTacStage.hidden = game !== 'tic-tac';
+    gameFullscreenButton.hidden = !game;
+    videoLayout.setGameFocused(Boolean(game));
+  }
 
-  function setCardGameVisible(visible) {
-    cardGameStage.hidden = !visible;
-    gameFullscreenButton.hidden = !visible;
-    videoLayout.setGameFocused(visible);
+  for (const [game, openId, closeId, titleId] of [
+    ['cards', 'open-card-game', 'close-card-game', 'card-game-title'],
+    ['tic-tac', 'open-tic-tac', 'close-tic-tac', 'tic-tac-title'],
+  ]) {
+    const openButton = $(openId);
+    openButton.addEventListener('click', async () => {
+      if (gamesDialog.querySelector('button[aria-busy="true"]')) return;
+      openButton.setAttribute('aria-busy', 'true');
+      let allowed;
+      try {
+        allowed = await claimStage('game');
+      } catch (error) {
+        toast(error.message);
+        gamesDialog.close();
+      } finally {
+        openButton.removeAttribute('aria-busy');
+      }
+      if (state.ended || !gamesDialog.open) {
+        if (allowed && !isGameVisible() && socket.connected) socket.emit('stage:release', 'game');
+        return;
+      }
+      gamesDialog.close();
+      if (!allowed) {
+        toast('Encerre o compartilhamento de tela para abrir o jogo.');
+        return;
+      }
+      if (game !== 'tic-tac' && !ticTacStage.hidden) socket.emit('tic-tac:close');
+      setVisibleGame(game);
+      $(titleId).focus();
+      if (socket.connected) socket.emit(`${game}:open`);
+    });
+    $(closeId).addEventListener('click', () => {
+      if (game === 'tic-tac' && socket.connected) socket.emit('tic-tac:close');
+      setVisibleGame();
+      if (socket.connected) socket.emit('stage:release', 'game');
+      gamesButton.focus();
+    });
   }
 
   socket.on('connect', async () => {
     if (rtc.mediaState.screen && !await claimStage('screen').catch(() => false)) {
       await rtc.stopScreen().catch(() => {});
     }
-    if (!cardGameStage.hidden && !await claimStage('game').catch(() => false)) {
-      setCardGameVisible(false);
-      toast('O palco está ocupado.');
+    if (isGameVisible()) {
+      if (!await claimStage('game').catch(() => false)) {
+        setVisibleGame();
+        toast('O palco está ocupado.');
+      } else if (isGameVisible()) {
+        socket.emit(ticTacStage.hidden ? 'cards:open' : 'tic-tac:open');
+      }
     }
   });
+
+  const ticTacGrid = $('tic-tac-grid');
+  const ticTacTime = $('tic-tac-time');
+  const ticTacHits = $('tic-tac-hits');
+  const ticTacStatus = $('tic-tac-status');
+  const ticTacSelect = $('tic-tac-select');
+  const ticTacRestart = $('tic-tac-restart');
+  let ticTacGame = null;
+  let ticTacReady = false;
+  let ticTacReceivedAt = 0;
+  let ticTacTimer = null;
+
+  function updateTicTac() {
+    clearTimeout(ticTacTimer);
+    if (ticTacStage.hidden) return;
+    const game = ticTacGame;
+    const limit = game?.limit ?? 60_000;
+    const elapsed = Math.min(limit, (game?.elapsed ?? 0)
+      + (game?.running ? performance.now() - ticTacReceivedAt : 0));
+    const result = game?.result;
+    const timeUp = elapsed >= limit;
+    const yourTurn = ticTacReady && game?.yourTurn && !timeUp;
+    const time = (Math.floor(elapsed / 100) / 10).toFixed(1).replace('.', ',');
+    ticTacTime.textContent = `Seu tempo: ${time} / ${limit / 1000} s`;
+    let status;
+    if (result === 'won') status = 'Você ganhou!';
+    else if (result === 'lost') status = 'O outro jogador ganhou.';
+    else if (result === 'draw') status = 'Empate!';
+    else if (timeUp) status = 'Tempo esgotado.';
+    else if (game?.finished === 'complete') status = 'Você encontrou todos os números. Aguardando o outro jogador terminar…';
+    else if (!ticTacReady) status = 'Aguardando o outro jogador abrir o Tic Tac…';
+    else if (!yourTurn) status = 'Vez do outro jogador.';
+    else if (game.target === null) status = 'Sua vez de sortear o número.';
+    else status = `Encontre o número ${game.target}.`;
+    if (ticTacStatus.textContent !== status) ticTacStatus.textContent = status;
+    ticTacSelect.disabled = !yourTurn || game.target !== null || Boolean(result);
+    ticTacRestart.hidden = !result;
+    ticTacRestart.disabled = !ticTacReady;
+    for (const button of ticTacGrid.querySelectorAll('button')) {
+      const completed = game?.completed?.includes(Number(button.textContent));
+      button.disabled = !yourTurn || game.target === null || Boolean(result) || completed;
+    }
+    if (game?.running && !timeUp && !result) ticTacTimer = setTimeout(updateTicTac, 100);
+  }
+
+  socket.on('tic-tac:state', ({ ready, game }) => {
+    if (ticTacGame?.id !== game?.id) {
+      ticTacGrid.replaceChildren(...(game?.board ?? []).map(number => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = number;
+        button.addEventListener('click', () => playTicTac('find', number));
+        return button;
+      }));
+    }
+    ticTacGame = game;
+    ticTacHits.textContent = `Seus acertos: ${game?.hits ?? 0}`;
+    ticTacReady = ready;
+    ticTacReceivedAt = performance.now();
+    const marked = game?.marked ?? game?.completed ?? [];
+    for (const button of ticTacGrid.querySelectorAll('button')) {
+      button.classList.toggle('tic-tac-found', marked.includes(Number(button.textContent)));
+    }
+    updateTicTac();
+  });
+  socket.on('disconnect', () => {
+    ticTacReady = false;
+    updateTicTac();
+  });
+
+  function playTicTac(action, number) {
+    if (!socket.connected || !ticTacReady || !ticTacGame) return;
+    socket.emit('tic-tac:play', {
+      id: ticTacGame.id, step: ticTacGame.hits, action, number,
+    });
+  }
+
+  ticTacSelect.addEventListener('click', () => playTicTac('select'));
+  ticTacRestart.addEventListener('click', () => playTicTac('restart'));
 
   function renderCardGame({ cards, attempts, ready, result, canGuess, attemptNumber = 0, roundId = null }) {
     const newGame = cardRoundId !== roundId;
@@ -549,7 +644,7 @@ function start(session) {
 
   socket.on('cards:state', renderCardGame);
   socket.on('room:state', () => {
-    if (!cardGameStage.hidden) socket.emit('cards:open');
+    if (isGameVisible()) socket.emit(ticTacStage.hidden ? 'cards:open' : 'tic-tac:open');
   });
   socket.on('disconnect', () => {
     cardGuess.disabled = confirmCardGuess.disabled = true;
@@ -948,11 +1043,13 @@ function start(session) {
     clearTimeout(statusTimer);
     statusTimer = null;
 
+    let tunnel = null;
     try {
       const status = await fetch('/api/status', {
         headers: { accept: 'application/json' },
       }).then((response) => response.json());
       publicUrl = status.publicUrl || null;
+      tunnel = status.tunnel;
     } catch {
       publicUrl = null;
     }
@@ -965,12 +1062,20 @@ function start(session) {
         loadStatus();
       }, 3000);
     }
+    return tunnel;
   }
 
   async function copyInvite() {
     if (state.role !== 'host' || state.ended || elements.copyLink.disabled) return;
     elements.copyLink.disabled = true;
     try {
+      const tunnel = await loadStatus();
+      const origin = publicUrl || (tunnel === 'off' ? location.origin : null);
+      if (!origin) {
+        toast('O endereço público ainda não está disponível. Tente copiar quando o túnel conectar.');
+        return;
+      }
+
       // Nova credencial revoga convites anteriores, expira em até 30 minutos
       // e só será aceita uma vez. Não expõe a senha nem a sessão do host.
       const response = await fetch(`/api/rooms/${encodeURIComponent(code)}/invite`, {
@@ -985,13 +1090,10 @@ function start(session) {
         toast(payload.message || 'Não foi possível gerar um convite.');
         return;
       }
-      await loadStatus();
-      const origin = (publicUrl || location.origin).replace(/\/$/, '');
-      const inviteUrl = `${origin}/${encodeURIComponent(code)}#invite=${encodeURIComponent(payload.token)}`;
+      const inviteUrl = `${origin.replace(/\/$/, '')}/${encodeURIComponent(code)}#invite=${encodeURIComponent(payload.token)}`;
       const ok = await copyText(inviteUrl);
       toast(ok
-        ? (publicUrl ? 'Convite copiado. O convidado entra apenas com nome.'
-          : 'Convite local copiado. Para acesso externo, configure o link público.')
+        ? (tunnel === 'off' ? 'Convite local copiado.' : 'Convite copiado. O convidado entra apenas com nome.')
         : 'Não foi possível copiar o convite. Tente novamente.');
     } catch {
       toast('Falha ao gerar o convite. Verifique a conexão com o servidor.');
@@ -1034,7 +1136,7 @@ function start(session) {
 
   function endSession(title, text) {
     gamesDialog.close();
-    setCardGameVisible(false);
+    setVisibleGame();
     gamesButton.disabled = true;
     if (state.ended) return;
     state.ended = true;
