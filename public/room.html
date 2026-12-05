@@ -176,6 +176,32 @@
           <div class="tic-tac-grid" id="tic-tac-grid" aria-label="Tabuleiro de números"></div>
         </div>
       </section>
+      <section class="game-stage" id="secret-number-stage" aria-labelledby="secret-number-title" hidden>
+        <header class="game-header">
+          <h2 id="secret-number-title" tabindex="-1">Número secreto</h2>
+          <button class="ghost" id="close-secret-number" type="button">Voltar ao vídeo</button>
+        </header>
+        <div class="tic-tac-board">
+          <div class="secret-number-scores">
+            <div>
+              <p id="secret-number-player">Você</p>
+              <p id="secret-number-hearts">—</p>
+            </div>
+            <div>
+              <p id="secret-number-opponent">Adversário</p>
+              <p id="secret-number-opponent-hearts">—</p>
+            </div>
+          </div>
+          <p>Número do adversário: <strong id="secret-number-other">—</strong></p>
+          <p id="secret-number-status" role="status">Aguardando o outro jogador…</p>
+          <form class="game-guess" id="secret-number-form">
+            <label for="secret-number-guess">Seu palpite</label>
+            <input type="number" min="0" max="100" step="1" required id="secret-number-guess" disabled>
+            <button class="primary" id="secret-number-submit" disabled>Confirmar</button>
+          </form>
+          <button class="ghost" id="secret-number-restart" type="button" hidden disabled>Novo jogo</button>
+        </div>
+      </section>
       <button class="game-fullscreen" id="game-fullscreen" type="button" aria-label="Entrar em tela cheia" title="Tela cheia" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3"/></svg>
       </button>
@@ -241,6 +267,10 @@
       <button class="ghost game-thumbnail" id="open-tic-tac" type="button">
         <img src="/tic-tac.webp" alt="" width="288" height="512">
         <span>Tic Tac</span>
+      </button>
+      <button class="ghost game-thumbnail" id="open-secret-number" type="button">
+        <img src="/numero-secreto.webp" alt="" width="288" height="512">
+        <span>Número secreto</span>
       </button>
     </div>
   </dialog>

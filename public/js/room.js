@@ -448,6 +448,7 @@ function start(session) {
   const gamesDialog = $('games-dialog');
   const cardGameStage = $('card-game-stage');
   const ticTacStage = $('tic-tac-stage');
+  const secretNumberStage = $('secret-number-stage');
   const gameFullscreenButton = $('game-fullscreen');
   const cardGuess = $('card-guess');
   const guessSlots = cardGuess.parentElement.querySelectorAll('.game-guess-slots span');
@@ -460,8 +461,11 @@ function start(session) {
   let cardRoundId = null;
 
   gamesButton.addEventListener('click', () => gamesDialog.showModal());
-  const isGameVisible = () => !cardGameStage.hidden || !ticTacStage.hidden;
+  let visibleGame = null;
+  const isGameVisible = () => Boolean(visibleGame);
   function setVisibleGame(game = null) {
+    visibleGame = game;
+    secretNumberStage.hidden = game !== 'secret-number';
     cardGameStage.hidden = game !== 'cards';
     ticTacStage.hidden = game !== 'tic-tac';
     gameFullscreenButton.hidden = !game;
@@ -471,6 +475,7 @@ function start(session) {
   for (const [game, openId, closeId, titleId] of [
     ['cards', 'open-card-game', 'close-card-game', 'card-game-title'],
     ['tic-tac', 'open-tic-tac', 'close-tic-tac', 'tic-tac-title'],
+    ['secret-number', 'open-secret-number', 'close-secret-number', 'secret-number-title'],
   ]) {
     const openButton = $(openId);
     openButton.addEventListener('click', async () => {
@@ -494,13 +499,14 @@ function start(session) {
         toast('Encerre o compartilhamento de tela para abrir o jogo.');
         return;
       }
+      if (game !== 'secret-number' && !secretNumberStage.hidden) socket.emit('secret-number:close');
       if (game !== 'tic-tac' && !ticTacStage.hidden) socket.emit('tic-tac:close');
       setVisibleGame(game);
       $(titleId).focus();
       if (socket.connected) socket.emit(`${game}:open`);
     });
     $(closeId).addEventListener('click', () => {
-      if (game === 'tic-tac' && socket.connected) socket.emit('tic-tac:close');
+      if (game !== 'cards' && socket.connected) socket.emit(`${game}:close`);
       setVisibleGame();
       if (socket.connected) socket.emit('stage:release', 'game');
       gamesButton.focus();
@@ -516,9 +522,48 @@ function start(session) {
         setVisibleGame();
         toast('O palco está ocupado.');
       } else if (isGameVisible()) {
-        socket.emit(ticTacStage.hidden ? 'cards:open' : 'tic-tac:open');
+        socket.emit(`${visibleGame}:open`);
       }
     }
+  });
+
+  const secretGuess = $('secret-number-guess');
+  const secretSubmit = $('secret-number-submit');
+  const secretRestart = $('secret-number-restart');
+  let secretGame = null;
+
+  function formatSecretHearts(count) {
+    return count == null ? '—' : `${'♥'.repeat(count)}${'♡'.repeat(5 - count)}`;
+  }
+
+  socket.on('secret-number:state', ({ ready, game }) => {
+    if (secretGame?.step !== game?.step || secretGame?.id !== game?.id) secretGuess.value = '';
+    secretGame = game;
+    secretGuess.disabled = secretSubmit.disabled = !ready || !game?.yourTurn;
+    secretRestart.hidden = !game?.result;
+    secretRestart.disabled = !ready || !game?.result;
+    $('secret-number-player').textContent = session.name;
+    $('secret-number-opponent').textContent = state.peer?.name || 'Adversário';
+    $('secret-number-other').textContent = game?.number ?? '—';
+    $('secret-number-hearts').textContent = formatSecretHearts(game?.hearts);
+    $('secret-number-opponent-hearts').textContent = formatSecretHearts(game?.opponentHearts);
+    $('secret-number-status').textContent = game?.result === 'won' ? 'Você ganhou!'
+      : game?.result === 'lost' ? 'O adversário ganhou.'
+        : !ready ? 'Aguardando o outro jogador…'
+          : game?.yourTurn ? 'Sua vez de chutar.' : 'Vez do outro jogador.';
+  });
+  socket.on('disconnect', () => {
+    secretGuess.disabled = secretSubmit.disabled = secretRestart.disabled = true;
+  });
+  secretRestart.addEventListener('click', () => {
+    if (socket.connected && secretGame?.result) socket.emit('secret-number:restart', secretGame.id);
+  });
+  $('secret-number-form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (!socket.connected || secretGuess.disabled || !secretGame || !secretGuess.checkValidity()) return;
+    socket.emit('secret-number:guess', {
+      id: secretGame.id, step: secretGame.step, guess: secretGuess.valueAsNumber,
+    });
   });
 
   const ticTacGrid = $('tic-tac-grid');
@@ -644,7 +689,7 @@ function start(session) {
 
   socket.on('cards:state', renderCardGame);
   socket.on('room:state', () => {
-    if (isGameVisible()) socket.emit(ticTacStage.hidden ? 'cards:open' : 'tic-tac:open');
+    if (isGameVisible()) socket.emit(`${visibleGame}:open`);
   });
   socket.on('disconnect', () => {
     cardGuess.disabled = confirmCardGuess.disabled = true;

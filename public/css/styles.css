@@ -687,7 +687,7 @@ body.room {
 
 .game-thumbnails {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 96px));
+  grid-template-columns: repeat(3, minmax(0, 96px));
   gap: 12px;
   margin-top: 16px;
 }
@@ -1477,6 +1477,13 @@ body:has(.videos:is(.game-expanded, .video-expanded)) {
 
 .tic-tac-board p {
   margin: 0 0 0.625rem;
+}
+
+.secret-number-scores {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  overflow-wrap: anywhere;
 }
 
 .tic-tac-controls {

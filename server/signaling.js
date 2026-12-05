@@ -1,3 +1,4 @@
+import { createSecretNumber, secretNumberState, guessSecretNumber } from './secret-number.js';
 import crypto from 'node:crypto';
 import { createTicTac, expireTicTac, playTicTac, ticTacState } from './tic-tac.js';
 import { cleanMessage, cleanText, getClientIp } from './security.js';
@@ -33,6 +34,7 @@ export function attachSignaling(io, {
   const pendingTimers = new Set();
   const cardGames = new WeakMap();
   const soloCardGames = new WeakMap();
+  const secretGames = new WeakMap();
   const ticTacGames = new WeakMap();
   const ticTacTimers = new WeakMap();
 
@@ -124,6 +126,22 @@ export function attachSignaling(io, {
     }
     emitCardGame(room);
     emitTicTac(room);
+    emitSecretNumber(room);
+  }
+
+  function secretPlayers(room) {
+    return [hostSocketId(room), guestSocketId(room)].map(id => io.sockets.sockets.get(id));
+  }
+
+  function emitSecretNumber(room) {
+    const [host, guest] = secretPlayers(room);
+    const ready = Boolean(host?.data.secretNumberOpen && guest?.data.secretNumberOpen);
+    const game = room.guest && secretGames.get(room.guest);
+    for (const [role, player] of [['host', host], ['guest', guest]]) {
+      if (player?.data.secretNumberOpen) {
+        player.emit('secret-number:state', { ready, game: game ? secretNumberState(game, role) : null });
+      }
+    }
   }
 
   function emitTicTac(room) {
@@ -312,6 +330,39 @@ export function attachSignaling(io, {
 
     socket.on('stage:release', (mode) => {
       if (socket.data.stageMode === mode) socket.data.stageMode = null;
+    });
+
+    socket.on('secret-number:open', () => {
+      const activeRoom = cardRoom();
+      if (!activeRoom || socket.data.stageMode !== 'game') return;
+      socket.data.secretNumberOpen = true;
+      if (activeRoom.guest && !secretGames.has(activeRoom.guest)) {
+        secretGames.set(activeRoom.guest, createSecretNumber());
+      }
+      emitSecretNumber(activeRoom);
+    });
+
+    socket.on('secret-number:close', () => {
+      const activeRoom = cardRoom();
+      if (!activeRoom) return;
+      socket.data.secretNumberOpen = false;
+      emitSecretNumber(activeRoom);
+    });
+
+    socket.on('secret-number:guess', (payload) => {
+      const activeRoom = cardRoom();
+      if (!activeRoom?.guest || !secretPlayers(activeRoom).every(player => player?.data.secretNumberOpen)) return;
+      const game = secretGames.get(activeRoom.guest);
+      if (game && guessSecretNumber(game, session.role, payload)) emitSecretNumber(activeRoom);
+    });
+
+    socket.on('secret-number:restart', (id) => {
+      const activeRoom = cardRoom();
+      if (!activeRoom?.guest || !secretPlayers(activeRoom).every(player => player?.data.secretNumberOpen)) return;
+      const game = secretGames.get(activeRoom.guest);
+      if (!game?.winner || game.id !== id) return;
+      secretGames.set(activeRoom.guest, createSecretNumber());
+      emitSecretNumber(activeRoom);
     });
 
     socket.on('tic-tac:open', () => {

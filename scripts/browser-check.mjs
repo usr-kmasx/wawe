@@ -314,6 +314,56 @@ try {
     return state === 'conectado';
   }, { timeout: 20_000 });
 
+  for (const page of [hostPage, guestPage]) {
+    await evaluate(page, `(() => {
+      document.getElementById('open-games').click();
+      document.getElementById('open-secret-number').click();
+      return true;
+    })()`);
+  }
+  const readSecret = page => evaluate(page, `(() => ({
+    canGuess: !document.getElementById('secret-number-guess').disabled,
+    number: Number(document.getElementById('secret-number-other').textContent),
+    hearts: document.getElementById('secret-number-hearts').textContent,
+    opponentHearts: document.getElementById('secret-number-opponent-hearts').textContent,
+  }))()`);
+  const submitSecret = (page, guess) => evaluate(page, `(() => {
+    document.getElementById('secret-number-guess').value = '${guess}';
+    document.getElementById('secret-number-form').requestSubmit();
+    return true;
+  })()`);
+
+  const [hostStarts, hostNumber, guestNumber] = await waitFor('os dois jogadores abrem Número secreto', async () => {
+    const [host, guest] = await Promise.all([readSecret(hostPage), readSecret(guestPage)]);
+    return host.canGuess !== guest.canGuess && Number.isInteger(host.number) && Number.isInteger(guest.number)
+      && [host.hearts, guest.hearts, host.opponentHearts, guest.opponentHearts]
+        .every(score => score === '♥♥♥♥♥')
+      ? [host.canGuess, guest.number, host.number]
+      : null;
+  });
+  const [firstPage, secondPage] = hostStarts ? [hostPage, guestPage] : [guestPage, hostPage];
+  const [firstNumber, secondNumber] = hostStarts ? [hostNumber, guestNumber] : [guestNumber, hostNumber];
+  await submitSecret(firstPage, firstNumber);
+  const replacement = await waitFor('só o número acertado muda, com cinco corações para os dois', async () => {
+    const [first, second] = await Promise.all([readSecret(firstPage), readSecret(secondPage)]);
+    return !first.canGuess && second.canGuess && first.number === secondNumber && second.number !== firstNumber
+      && [first.hearts, second.hearts, first.opponentHearts, second.opponentHearts]
+        .every(score => score === '♥♥♥♥♥')
+      ? { number: second.number }
+      : null;
+  });
+  await submitSecret(secondPage, (secondNumber + 1) % 101);
+  await waitFor('erro retira o mesmo coração nas duas telas', async () => {
+    const [first, second] = await Promise.all([readSecret(firstPage), readSecret(secondPage)]);
+    return first.canGuess && !second.canGuess && first.number === secondNumber && second.number === replacement.number
+      && first.hearts === '♥♥♥♥♥' && first.hearts === second.opponentHearts
+      && second.hearts === '♥♥♥♥♡' && second.hearts === first.opponentHearts;
+  });
+  for (const page of [hostPage, guestPage]) {
+    await evaluate(page, `document.getElementById('close-secret-number').click(); true`);
+  }
+  console.log('✔ Número secreto: acerto troca só o próprio número e erro atualiza os corações nas duas telas');
+
   await evaluate(hostPage, `(() => {
     const input = document.getElementById('chat-input');
     input.value = 'olá do host';
