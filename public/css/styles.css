@@ -666,7 +666,7 @@ body.room {
 }
 
 .games-dialog {
-  width: min(454px, calc(100% - 32px));
+  width: min(562px, calc(100% - 32px));
   color: var(--text);
   background: var(--panel);
   border: 1px solid var(--line-strong);
@@ -687,9 +687,16 @@ body.room {
 
 .game-thumbnails {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 96px));
+  grid-template-columns: repeat(5, minmax(0, 96px));
   gap: 12px;
   margin-top: 16px;
+}
+
+@media (max-width: 524px) {
+  .game-thumbnails {
+    grid-template-columns: repeat(3, minmax(0, 96px));
+    justify-content: center;
+  }
 }
 
 @media (max-width: 380px) {
@@ -1518,14 +1525,15 @@ body:has(.videos:is(.game-expanded, .video-expanded)) {
   text-decoration: line-through;
 }
 
-#pool-stage {
+#pool-stage,
+#drawing-stage {
   grid-template-rows: auto auto;
   align-content: start;
   padding-bottom: 3rem;
 }
 
 @media (max-width: 900px) {
-  .videos:not(:fullscreen, .game-expanded) #pool-stage {
+  .videos:not(:fullscreen, .game-expanded) :is(#pool-stage, #drawing-stage) {
     position: relative;
     inset: auto;
     overflow: visible;
@@ -1617,4 +1625,106 @@ body:has(.videos:is(.game-expanded, .video-expanded)) {
 
 .pool-board .muted {
   font-size: 0.875rem;
+}
+
+.drawing-game {
+  display: grid;
+  gap: 0.7rem;
+  width: min(100%, 50rem);
+  margin-inline: auto;
+}
+
+.drawing-form,
+.drawing-controls,
+.drawing-colors,
+.drawing-size {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.drawing-controls button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.drawing-theme {
+  justify-self: start;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  overflow-wrap: anywhere;
+}
+
+.drawing-theme span {
+  color: var(--muted);
+  margin-right: 0.35rem;
+}
+
+.drawing-form input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.drawing-boards {
+  display: grid;
+  gap: 1rem;
+}
+
+@media (min-width: 740px) {
+  .drawing-boards:has(#drawing-peer:not([hidden])) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.drawing-boards figure {
+  min-width: 0;
+  margin: 0;
+}
+
+.drawing-boards figcaption {
+  margin-bottom: 0.35rem;
+  font-weight: 600;
+}
+
+.drawing-boards canvas {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-sm);
+  background: #fffdf7;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 25%);
+}
+
+#drawing-canvas[data-drawing] {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.drawing-controls {
+  margin-top: 0.55rem;
+}
+
+.drawing-controls :is(button, select) {
+  min-height: 34px;
+  padding: 0.25rem 0.55rem;
+}
+
+.drawing-colors button {
+  width: 34px;
+  height: 34px;
+  padding: 4px;
+  border-radius: 50%;
+}
+
+.drawing-colors span {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: inherit;
+}
+
+#drawing-restart {
+  justify-self: start;
 }

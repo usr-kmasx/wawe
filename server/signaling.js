@@ -1,4 +1,8 @@
 import { createSecretNumber, secretNumberState, guessSecretNumber, skipSecretNumber } from './secret-number.js';
+import {
+  addDrawingStroke, chooseDrawingTheme, clearDrawingBoard, createDrawingRound,
+  drawingState, guessDrawingTheme, otherDrawingPlayer, surrenderDrawing,
+} from './drawing-game.js';
 import { activePoolMotion, createPool, playPool, poolState } from './pool.js';
 import { EIGHT_BALL, MOST_BALLS } from '../public/js/pool-table.js';
 import crypto from 'node:crypto';
@@ -37,6 +41,7 @@ export function attachSignaling(io, {
   const cardGames = new WeakMap();
   const soloCardGames = new WeakMap();
   const secretGames = new WeakMap();
+  const drawingGames = new WeakMap();
   const poolGames = new WeakMap();
   const poolModes = new WeakMap();
   const ticTacGames = new WeakMap();
@@ -132,6 +137,7 @@ export function attachSignaling(io, {
     emitTicTac(room);
     emitSecretNumber(room);
     emitPool(room);
+    emitDrawing(room);
   }
 
   function secretPlayers(room) {
@@ -149,21 +155,34 @@ export function attachSignaling(io, {
     }
   }
 
-  function poolPlayers(room) {
+  function gamePlayers(room, openFlag) {
     return [hostSocketId(room), guestSocketId(room)].map(id => {
       const player = io.sockets.sockets.get(id);
-      return player?.data.poolOpen && player.data.stageMode === 'game' ? player : null;
+      return player?.data[openFlag] && player.data.stageMode === 'game' ? player : null;
     });
   }
 
   function emitPool(room) {
-    const [host, guest] = poolPlayers(room);
+    const [host, guest] = gamePlayers(room, 'poolOpen');
     const ready = Boolean(host && guest);
     const game = room.guest && poolGames.get(room.guest);
     const mode = poolModes.get(room) ?? EIGHT_BALL;
     const now = Date.now();
     for (const [role, player] of [['host', host], ['guest', guest]]) {
       player?.emit('pool:state', { ready, mode, game: game ? poolState(game, role, now) : null });
+    }
+  }
+
+  function emitDrawing(room) {
+    const [host, guest] = gamePlayers(room, 'drawingOpen');
+    const ready = Boolean(host && guest);
+    const round = room.guest && drawingGames.get(room.guest);
+    for (const [role, player] of [['host', host], ['guest', guest]]) {
+      if (!player) continue;
+      const includeBoard = player.data.drawingRoundId !== round?.id || (!ready && player.data.drawingReady);
+      player.data.drawingRoundId = round?.id;
+      player.data.drawingReady = ready;
+      player.emit('drawing:state', { ready, game: round ? drawingState(round, role, { includeBoard }) : null });
     }
   }
 
@@ -354,11 +373,74 @@ export function attachSignaling(io, {
     socket.on('stage:release', (mode) => {
       if (socket.data.stageMode !== mode) return;
       socket.data.stageMode = null;
-      if (mode === 'game' && socket.data.poolOpen) {
+      if (mode !== 'game') return;
+      const activeRoom = cardRoom();
+      if (socket.data.poolOpen) {
         socket.data.poolOpen = false;
-        const activeRoom = cardRoom();
         if (activeRoom) emitPool(activeRoom);
       }
+      if (socket.data.drawingOpen) {
+        socket.data.drawingOpen = false;
+        if (activeRoom) emitDrawing(activeRoom);
+      }
+    });
+
+    socket.on('drawing:open', () => {
+      const activeRoom = cardRoom();
+      if (!activeRoom || socket.data.stageMode !== 'game' || socket.data.drawingOpen) return;
+      socket.data.drawingOpen = true;
+      socket.data.drawingRoundId = null;
+      if (activeRoom.guest && !drawingGames.has(activeRoom.guest) && gamePlayers(activeRoom, 'drawingOpen').every(Boolean)) {
+        drawingGames.set(activeRoom.guest, createDrawingRound(otherDrawingPlayer(session.role)));
+      }
+      emitDrawing(activeRoom);
+    });
+
+    socket.on('drawing:close', () => {
+      const activeRoom = cardRoom();
+      if (!activeRoom || !socket.data.drawingOpen) return;
+      socket.data.drawingOpen = false;
+      emitDrawing(activeRoom);
+    });
+
+    function drawingRoom() {
+      const activeRoom = cardRoom();
+      return activeRoom?.guest && socket.data.stageMode === 'game' && socket.data.drawingOpen ? activeRoom : null;
+    }
+
+    socket.on('drawing:stroke', (payload) => {
+      const activeRoom = drawingRoom();
+      if (!activeRoom || !gamePlayers(activeRoom, 'drawingOpen').every(Boolean)) return;
+      const round = drawingGames.get(activeRoom.guest);
+      if (round) addDrawingStroke(round, session.role, payload);
+    });
+
+    for (const [action, apply] of [
+      ['theme', chooseDrawingTheme], ['guess', guessDrawingTheme],
+      ['surrender', surrenderDrawing], ['clear', clearDrawingBoard],
+    ]) {
+      socket.on(`drawing:${action}`, (payload, reply) => {
+        const activeRoom = drawingRoom();
+        const round = activeRoom && drawingGames.get(activeRoom.guest);
+        const allowed = round && (action === 'surrender' || gamePlayers(activeRoom, 'drawingOpen').every(Boolean));
+        const accepted = Boolean(allowed && apply(round, session.role, payload));
+        if (accepted) {
+          if (action === 'clear') socket.data.drawingRoundId = null;
+          emitDrawing(activeRoom);
+        }
+        if (typeof reply === 'function') reply(accepted);
+      });
+    }
+
+    socket.on('drawing:restart', (payload, reply) => {
+      const activeRoom = drawingRoom();
+      const round = activeRoom && drawingGames.get(activeRoom.guest);
+      const accepted = Boolean(round?.winner && round.id === payload?.id && gamePlayers(activeRoom, 'drawingOpen').every(Boolean));
+      if (accepted) {
+        drawingGames.set(activeRoom.guest, createDrawingRound(otherDrawingPlayer(round.guide)));
+        emitDrawing(activeRoom);
+      }
+      if (typeof reply === 'function') reply(accepted);
     });
 
     socket.on('pool:open', () => {
@@ -380,7 +462,7 @@ export function attachSignaling(io, {
 
     socket.on('pool:mode', (mode) => {
       const activeRoom = cardRoom();
-      if (!isHost || !activeRoom || !poolPlayers(activeRoom)[0]) return;
+      if (!isHost || !activeRoom || !gamePlayers(activeRoom, 'poolOpen')[0]) return;
       if (mode !== EIGHT_BALL && mode !== MOST_BALLS) return;
       if (mode === (poolModes.get(activeRoom) ?? EIGHT_BALL)) return;
       poolModes.set(activeRoom, mode);
@@ -391,7 +473,7 @@ export function attachSignaling(io, {
     socket.on('pool:play', (shot, reply) => {
       const acknowledge = typeof reply === 'function' ? reply : () => {};
       const activeRoom = cardRoom();
-      if (!activeRoom?.guest || !poolPlayers(activeRoom).every(Boolean)) return acknowledge(false);
+      if (!activeRoom?.guest || !gamePlayers(activeRoom, 'poolOpen').every(Boolean)) return acknowledge(false);
       const game = poolGames.get(activeRoom.guest);
       if (!game || !playPool(game, session.role, shot)) return acknowledge(false);
       emitPool(activeRoom);
@@ -400,7 +482,7 @@ export function attachSignaling(io, {
 
     socket.on('pool:restart', (id) => {
       const activeRoom = cardRoom();
-      if (!activeRoom?.guest || !poolPlayers(activeRoom).every(Boolean)) return;
+      if (!activeRoom?.guest || !gamePlayers(activeRoom, 'poolOpen').every(Boolean)) return;
       const game = poolGames.get(activeRoom.guest);
       if (!game?.winner || game.id !== id || activePoolMotion(game, Date.now())) return;
       poolGames.set(activeRoom.guest, createPool(game.starter === 'host' ? 'guest' : 'host', game.mode));

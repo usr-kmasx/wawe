@@ -235,6 +235,54 @@
           <p id="pool-rules" class="muted">Encaçape todas as bolas do seu grupo antes de encaçapar a 8.</p>
         </div>
       </section>
+      <section class="game-stage" id="drawing-stage" aria-labelledby="drawing-title" hidden>
+        <header class="game-header">
+          <h2 id="drawing-title" tabindex="-1">Qual o desenho?</h2>
+          <button class="ghost" id="close-drawing" type="button">Voltar ao vídeo</button>
+        </header>
+        <div class="drawing-game">
+          <p id="drawing-status" role="status">Aguardando o outro jogador abrir o jogo…</p>
+          <p class="drawing-theme" id="drawing-theme" hidden>
+            <span id="drawing-theme-label">Seu tema</span> <strong id="drawing-theme-value"></strong>
+          </p>
+          <form class="drawing-form" id="drawing-theme-form" hidden>
+            <label for="drawing-theme-input">Tema secreto</label>
+            <input id="drawing-theme-input" name="theme" autocomplete="off" maxlength="80" required>
+            <button class="primary" type="submit">Começar a desenhar</button>
+          </form>
+          <form class="drawing-form" id="drawing-guess-form" hidden>
+            <label for="drawing-guess-input">Seu palpite</label>
+            <input id="drawing-guess-input" name="guess" autocomplete="off" maxlength="80" required>
+            <button class="primary" type="submit">Adivinhar</button>
+            <button class="ghost" id="drawing-surrender" type="button">Desistir</button>
+          </form>
+          <div class="drawing-boards" id="drawing-boards" hidden>
+            <figure>
+              <figcaption>Seu desenho</figcaption>
+              <canvas id="drawing-canvas" aria-label="Área para desenhar">
+                Seu navegador precisa de suporte a canvas para desenhar.
+              </canvas>
+              <div class="drawing-controls" id="drawing-controls">
+                <div class="drawing-colors" role="group" aria-label="Cor do lápis" id="drawing-colors"></div>
+                <label class="drawing-size" for="drawing-size">Traço
+                  <select id="drawing-size">
+                    <option value="3">Fino</option>
+                    <option value="6" selected>Médio</option>
+                    <option value="12">Grosso</option>
+                  </select>
+                </label>
+                <button class="ghost" id="drawing-eraser" type="button" aria-pressed="false">Borracha</button>
+                <button class="ghost" id="drawing-clear" type="button" disabled>Limpar desenho</button>
+              </div>
+            </figure>
+            <figure id="drawing-peer" hidden>
+              <figcaption>Desenho do adversário</figcaption>
+              <canvas id="drawing-peer-canvas" aria-label="Desenho do adversário"></canvas>
+            </figure>
+          </div>
+          <button class="ghost" id="drawing-restart" type="button" hidden>Jogar novamente</button>
+        </div>
+      </section>
       <button class="game-fullscreen" id="game-fullscreen" type="button" aria-label="Entrar em tela cheia" title="Tela cheia" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3"/></svg>
       </button>
@@ -308,6 +356,10 @@
       <button class="ghost game-thumbnail" id="open-pool" type="button">
         <img src="/sinuca.webp" alt="" width="288" height="512">
         <span>Sinuca</span>
+      </button>
+      <button class="ghost game-thumbnail" id="open-drawing" type="button">
+        <img src="/qual-o-desenho.webp" alt="" width="288" height="512">
+        <span>Qual o desenho?</span>
       </button>
     </div>
   </dialog>

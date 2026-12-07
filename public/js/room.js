@@ -4,6 +4,7 @@ import { createVideoPiP } from './video-pip.js';
 import { createRemotePlayback } from './remote-playback.js';
 import { getProfile, resolveQuality, VIDEO_PROFILES } from './video-quality.js';
 import { setupPool } from './pool.js';
+import { setupDrawingGame } from './drawing-game.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -452,6 +453,8 @@ function start(session) {
   const secretNumberStage = $('secret-number-stage');
   const poolStage = $('pool-stage');
   const pool = setupPool(poolStage, socket, state.role, toast);
+  const drawingStage = $('drawing-stage');
+  const drawing = setupDrawingGame(drawingStage, socket, toast);
   const gameFullscreenButton = $('game-fullscreen');
   const cardGuess = $('card-guess');
   const guessSlots = cardGuess.parentElement.querySelectorAll('.game-guess-slots span');
@@ -473,6 +476,8 @@ function start(session) {
     ticTacStage.hidden = game !== 'tic-tac';
     poolStage.hidden = game !== 'pool';
     pool.setVisible(game === 'pool');
+    drawingStage.hidden = game !== 'drawing';
+    drawing.setVisible(game === 'drawing');
     gameFullscreenButton.hidden = !game;
     videoLayout.setGameFocused(Boolean(game));
   }
@@ -482,6 +487,7 @@ function start(session) {
     ['tic-tac', 'open-tic-tac', 'close-tic-tac', 'tic-tac-title'],
     ['secret-number', 'open-secret-number', 'close-secret-number', 'secret-number-title'],
     ['pool', 'open-pool', 'close-pool', 'pool-title'],
+    ['drawing', 'open-drawing', 'close-drawing', 'drawing-title'],
   ]) {
     const openButton = $(openId);
     openButton.addEventListener('click', async () => {
@@ -508,11 +514,16 @@ function start(session) {
       if (game !== 'secret-number' && !secretNumberStage.hidden) socket.emit('secret-number:close');
       if (game !== 'tic-tac' && !ticTacStage.hidden) socket.emit('tic-tac:close');
       if (game !== 'pool' && !poolStage.hidden) socket.emit('pool:close');
+      if (game !== 'drawing' && !drawingStage.hidden) {
+        drawing.finishStroke();
+        socket.emit('drawing:close');
+      }
       setVisibleGame(game);
       $(titleId).focus();
       if (socket.connected) socket.emit(`${game}:open`);
     });
     $(closeId).addEventListener('click', () => {
+      if (game === 'drawing') drawing.finishStroke();
       if (game !== 'cards' && socket.connected) socket.emit(`${game}:close`);
       setVisibleGame();
       if (socket.connected) socket.emit('stage:release', 'game');
