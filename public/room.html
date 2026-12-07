@@ -203,6 +203,38 @@
           <button class="ghost" id="secret-number-restart" type="button" hidden disabled>Novo jogo</button>
         </div>
       </section>
+      <section class="game-stage" id="pool-stage" aria-labelledby="pool-title" hidden>
+        <header class="game-header">
+          <h2 id="pool-title" tabindex="-1">Sinuca</h2>
+          <button class="ghost" id="close-pool" type="button">Voltar ao vídeo</button>
+        </header>
+        <div class="pool-board">
+          <div class="pool-mode-row">
+            <strong id="pool-mode" aria-live="polite">Bola 8</strong>
+            <button class="ghost" id="pool-switch-mode" type="button" title="Trocar o modo inicia uma nova partida." hidden disabled>Mudar para Encaçapa mais</button>
+          </div>
+          <div class="pool-scoreboard" aria-label="Placar da sinuca">
+            <p><span id="pool-player-label">Você</span><strong id="pool-score">—</strong></p>
+            <p><span id="pool-opponent-label">Adversário</span><strong id="pool-opponent-score">—</strong></p>
+          </div>
+          <canvas id="pool-table" aria-label="Mesa de sinuca" aria-describedby="pool-instructions">
+            Seu navegador precisa de suporte a canvas para exibir a mesa.
+          </canvas>
+          <p id="pool-status" role="status">Aguardando o outro jogador abrir a sinuca…</p>
+          <div class="pool-controls">
+            <label for="pool-angle">Mira
+              <input type="range" id="pool-angle" min="-180" max="180" step="0.25" value="0" disabled>
+            </label>
+            <label for="pool-power">Força <output id="pool-power-value" for="pool-power">80%</output>
+              <input type="range" id="pool-power" min="5" max="100" value="80" disabled>
+            </label>
+            <button class="primary" id="pool-shoot" type="button" disabled>Tacar</button>
+            <button class="ghost" id="pool-restart" type="button" hidden disabled>Jogar novamente</button>
+          </div>
+          <p id="pool-instructions" class="muted">Toque ou clique na mesa para mirar. Puxe o taco ou a branca para trás e solte para tacar.</p>
+          <p id="pool-rules" class="muted">Encaçape todas as bolas do seu grupo antes de encaçapar a 8.</p>
+        </div>
+      </section>
       <button class="game-fullscreen" id="game-fullscreen" type="button" aria-label="Entrar em tela cheia" title="Tela cheia" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3"/></svg>
       </button>
@@ -272,6 +304,10 @@
       <button class="ghost game-thumbnail" id="open-secret-number" type="button">
         <img src="/numero-secreto.webp" alt="" width="288" height="512">
         <span>Número secreto</span>
+      </button>
+      <button class="ghost game-thumbnail" id="open-pool" type="button">
+        <img src="/sinuca.webp" alt="" width="288" height="512">
+        <span>Sinuca</span>
       </button>
     </div>
   </dialog>

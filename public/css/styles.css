@@ -666,7 +666,7 @@ body.room {
 }
 
 .games-dialog {
-  width: min(380px, calc(100% - 32px));
+  width: min(454px, calc(100% - 32px));
   color: var(--text);
   background: var(--panel);
   border: 1px solid var(--line-strong);
@@ -687,9 +687,16 @@ body.room {
 
 .game-thumbnails {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 96px));
+  grid-template-columns: repeat(4, minmax(0, 96px));
   gap: 12px;
   margin-top: 16px;
+}
+
+@media (max-width: 380px) {
+  .game-thumbnails {
+    grid-template-columns: repeat(2, minmax(0, 96px));
+    justify-content: center;
+  }
 }
 
 .game-thumbnail {
@@ -1509,4 +1516,105 @@ body:has(.videos:is(.game-expanded, .video-expanded)) {
 
 .tic-tac-grid .tic-tac-found {
   text-decoration: line-through;
+}
+
+#pool-stage {
+  grid-template-rows: auto auto;
+  align-content: start;
+  padding-bottom: 3rem;
+}
+
+@media (max-width: 900px) {
+  .videos:not(:fullscreen, .game-expanded) #pool-stage {
+    position: relative;
+    inset: auto;
+    overflow: visible;
+  }
+}
+
+.pool-board {
+  display: grid;
+  gap: 0.65rem;
+  width: min(100%, 48rem);
+  margin-inline: auto;
+}
+
+.pool-board p {
+  margin: 0;
+}
+
+.pool-mode-row,
+.pool-scoreboard,
+.pool-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.pool-mode-row {
+  justify-content: space-between;
+}
+
+.pool-scoreboard p {
+  flex: 1 1 8rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+
+.pool-scoreboard strong {
+  font-variant-numeric: tabular-nums;
+}
+
+#pool-table {
+  display: block;
+  width: 100%;
+  margin-inline: auto;
+  border-radius: var(--radius-sm);
+  background: #241a16;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 25%);
+}
+
+@media (max-height: 650px) {
+  #pool-table {
+    width: min(100%, max(17rem, calc((100dvh - 19rem) * 1.89)));
+  }
+}
+
+#pool-table[data-aiming] {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+#pool-table[data-pulling] {
+  cursor: grabbing;
+}
+
+.pool-controls label {
+  flex: 1 1 7rem;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+
+.pool-controls input {
+  display: block;
+  width: 100%;
+  min-height: 1.65rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.pool-controls output {
+  font-variant-numeric: tabular-nums;
+}
+
+.pool-board .muted {
+  font-size: 0.875rem;
 }

@@ -3,6 +3,7 @@ import { createVideoStage } from './stage-layout.js';
 import { createVideoPiP } from './video-pip.js';
 import { createRemotePlayback } from './remote-playback.js';
 import { getProfile, resolveQuality, VIDEO_PROFILES } from './video-quality.js';
+import { setupPool } from './pool.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -449,6 +450,8 @@ function start(session) {
   const cardGameStage = $('card-game-stage');
   const ticTacStage = $('tic-tac-stage');
   const secretNumberStage = $('secret-number-stage');
+  const poolStage = $('pool-stage');
+  const pool = setupPool(poolStage, socket, state.role, toast);
   const gameFullscreenButton = $('game-fullscreen');
   const cardGuess = $('card-guess');
   const guessSlots = cardGuess.parentElement.querySelectorAll('.game-guess-slots span');
@@ -468,6 +471,8 @@ function start(session) {
     secretNumberStage.hidden = game !== 'secret-number';
     cardGameStage.hidden = game !== 'cards';
     ticTacStage.hidden = game !== 'tic-tac';
+    poolStage.hidden = game !== 'pool';
+    pool.setVisible(game === 'pool');
     gameFullscreenButton.hidden = !game;
     videoLayout.setGameFocused(Boolean(game));
   }
@@ -476,6 +481,7 @@ function start(session) {
     ['cards', 'open-card-game', 'close-card-game', 'card-game-title'],
     ['tic-tac', 'open-tic-tac', 'close-tic-tac', 'tic-tac-title'],
     ['secret-number', 'open-secret-number', 'close-secret-number', 'secret-number-title'],
+    ['pool', 'open-pool', 'close-pool', 'pool-title'],
   ]) {
     const openButton = $(openId);
     openButton.addEventListener('click', async () => {
@@ -501,6 +507,7 @@ function start(session) {
       }
       if (game !== 'secret-number' && !secretNumberStage.hidden) socket.emit('secret-number:close');
       if (game !== 'tic-tac' && !ticTacStage.hidden) socket.emit('tic-tac:close');
+      if (game !== 'pool' && !poolStage.hidden) socket.emit('pool:close');
       setVisibleGame(game);
       $(titleId).focus();
       if (socket.connected) socket.emit(`${game}:open`);

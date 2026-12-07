@@ -1,4 +1,6 @@
 import { createSecretNumber, secretNumberState, guessSecretNumber, skipSecretNumber } from './secret-number.js';
+import { activePoolMotion, createPool, playPool, poolState } from './pool.js';
+import { EIGHT_BALL, MOST_BALLS } from '../public/js/pool-table.js';
 import crypto from 'node:crypto';
 import { createTicTac, expireTicTac, playTicTac, ticTacState } from './tic-tac.js';
 import { cleanMessage, cleanText, getClientIp } from './security.js';
@@ -35,6 +37,8 @@ export function attachSignaling(io, {
   const cardGames = new WeakMap();
   const soloCardGames = new WeakMap();
   const secretGames = new WeakMap();
+  const poolGames = new WeakMap();
+  const poolModes = new WeakMap();
   const ticTacGames = new WeakMap();
   const ticTacTimers = new WeakMap();
 
@@ -127,6 +131,7 @@ export function attachSignaling(io, {
     emitCardGame(room);
     emitTicTac(room);
     emitSecretNumber(room);
+    emitPool(room);
   }
 
   function secretPlayers(room) {
@@ -141,6 +146,24 @@ export function attachSignaling(io, {
       if (player?.data.secretNumberOpen) {
         player.emit('secret-number:state', { ready, game: game ? secretNumberState(game, role) : null });
       }
+    }
+  }
+
+  function poolPlayers(room) {
+    return [hostSocketId(room), guestSocketId(room)].map(id => {
+      const player = io.sockets.sockets.get(id);
+      return player?.data.poolOpen && player.data.stageMode === 'game' ? player : null;
+    });
+  }
+
+  function emitPool(room) {
+    const [host, guest] = poolPlayers(room);
+    const ready = Boolean(host && guest);
+    const game = room.guest && poolGames.get(room.guest);
+    const mode = poolModes.get(room) ?? EIGHT_BALL;
+    const now = Date.now();
+    for (const [role, player] of [['host', host], ['guest', guest]]) {
+      player?.emit('pool:state', { ready, mode, game: game ? poolState(game, role, now) : null });
     }
   }
 
@@ -329,7 +352,59 @@ export function attachSignaling(io, {
     });
 
     socket.on('stage:release', (mode) => {
-      if (socket.data.stageMode === mode) socket.data.stageMode = null;
+      if (socket.data.stageMode !== mode) return;
+      socket.data.stageMode = null;
+      if (mode === 'game' && socket.data.poolOpen) {
+        socket.data.poolOpen = false;
+        const activeRoom = cardRoom();
+        if (activeRoom) emitPool(activeRoom);
+      }
+    });
+
+    socket.on('pool:open', () => {
+      const activeRoom = cardRoom();
+      if (!activeRoom || socket.data.stageMode !== 'game' || socket.data.poolOpen) return;
+      socket.data.poolOpen = true;
+      if (activeRoom.guest && !poolGames.has(activeRoom.guest)) {
+        poolGames.set(activeRoom.guest, createPool('host', poolModes.get(activeRoom)));
+      }
+      emitPool(activeRoom);
+    });
+
+    socket.on('pool:close', () => {
+      const activeRoom = cardRoom();
+      if (!activeRoom || !socket.data.poolOpen) return;
+      socket.data.poolOpen = false;
+      emitPool(activeRoom);
+    });
+
+    socket.on('pool:mode', (mode) => {
+      const activeRoom = cardRoom();
+      if (!isHost || !activeRoom || !poolPlayers(activeRoom)[0]) return;
+      if (mode !== EIGHT_BALL && mode !== MOST_BALLS) return;
+      if (mode === (poolModes.get(activeRoom) ?? EIGHT_BALL)) return;
+      poolModes.set(activeRoom, mode);
+      if (activeRoom.guest) poolGames.set(activeRoom.guest, createPool('host', mode));
+      emitPool(activeRoom);
+    });
+
+    socket.on('pool:play', (shot, reply) => {
+      const acknowledge = typeof reply === 'function' ? reply : () => {};
+      const activeRoom = cardRoom();
+      if (!activeRoom?.guest || !poolPlayers(activeRoom).every(Boolean)) return acknowledge(false);
+      const game = poolGames.get(activeRoom.guest);
+      if (!game || !playPool(game, session.role, shot)) return acknowledge(false);
+      emitPool(activeRoom);
+      acknowledge(true);
+    });
+
+    socket.on('pool:restart', (id) => {
+      const activeRoom = cardRoom();
+      if (!activeRoom?.guest || !poolPlayers(activeRoom).every(Boolean)) return;
+      const game = poolGames.get(activeRoom.guest);
+      if (!game?.winner || game.id !== id || activePoolMotion(game, Date.now())) return;
+      poolGames.set(activeRoom.guest, createPool(game.starter === 'host' ? 'guest' : 'host', game.mode));
+      emitPool(activeRoom);
     });
 
     socket.on('secret-number:open', () => {
