@@ -1,4 +1,4 @@
-import { createSecretNumber, secretNumberState, guessSecretNumber } from './secret-number.js';
+import { createSecretNumber, secretNumberState, guessSecretNumber, skipSecretNumber } from './secret-number.js';
 import crypto from 'node:crypto';
 import { createTicTac, expireTicTac, playTicTac, ticTacState } from './tic-tac.js';
 import { cleanMessage, cleanText, getClientIp } from './security.js';
@@ -349,12 +349,17 @@ export function attachSignaling(io, {
       emitSecretNumber(activeRoom);
     });
 
-    socket.on('secret-number:guess', (payload) => {
-      const activeRoom = cardRoom();
-      if (!activeRoom?.guest || !secretPlayers(activeRoom).every(player => player?.data.secretNumberOpen)) return;
-      const game = secretGames.get(activeRoom.guest);
-      if (game && guessSecretNumber(game, session.role, payload)) emitSecretNumber(activeRoom);
-    });
+    for (const [event, play] of [
+      ['secret-number:guess', guessSecretNumber],
+      ['secret-number:skip', skipSecretNumber],
+    ]) {
+      socket.on(event, (payload) => {
+        const activeRoom = cardRoom();
+        if (!activeRoom?.guest || !secretPlayers(activeRoom).every(player => player?.data.secretNumberOpen)) return;
+        const game = secretGames.get(activeRoom.guest);
+        if (game && play(game, session.role, payload)) emitSecretNumber(activeRoom);
+      });
+    }
 
     socket.on('secret-number:restart', (id) => {
       const activeRoom = cardRoom();

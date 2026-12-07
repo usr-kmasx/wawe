@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createSecretNumber, guessSecretNumber, secretNumberState } from '../server/secret-number.js';
+import { createSecretNumber, guessSecretNumber, secretNumberState, skipSecretNumber } from '../server/secret-number.js';
 
 test('número secreto troca só o número acertado e perde um coração apenas no erro', () => {
   const game = createSecretNumber();
@@ -30,4 +30,23 @@ test('número secreto troca só o número acertado e perde um coração apenas n
   assert.equal(secretNumberState(game, 'host').result, 'won');
   assert.equal(secretNumberState(game, 'guest').result, 'lost');
   assert.equal(play('host', 0), false);
+});
+
+test('pular a vez preserva os corações e os números e invalida o turno anterior', () => {
+  const game = createSecretNumber();
+  game.turn = 'host';
+  const numbers = { ...game.numbers };
+  const turn = { id: game.id, step: game.step };
+
+  assert.equal(skipSecretNumber(game, 'guest', turn), false);
+  assert.equal(skipSecretNumber(game, 'host', turn), true);
+  assert.equal(secretNumberState(game, 'guest').yourTurn, true);
+  assert.deepEqual(game.hearts, { host: 5, guest: 5 });
+  assert.deepEqual(game.numbers, numbers);
+  assert.equal(guessSecretNumber(game, 'guest', { ...turn, guess: numbers.guest }), false);
+  assert.equal(skipSecretNumber(game, 'guest', turn), false);
+  assert.equal(skipSecretNumber(game, 'guest', { id: 'outra-partida', step: game.step }), false);
+
+  game.winner = 'host';
+  assert.equal(skipSecretNumber(game, 'guest', { id: game.id, step: game.step }), false);
 });

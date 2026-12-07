@@ -529,6 +529,7 @@ function start(session) {
 
   const secretGuess = $('secret-number-guess');
   const secretSubmit = $('secret-number-submit');
+  const secretSkip = $('secret-number-skip');
   const secretRestart = $('secret-number-restart');
   let secretGame = null;
 
@@ -539,7 +540,7 @@ function start(session) {
   socket.on('secret-number:state', ({ ready, game }) => {
     if (secretGame?.step !== game?.step || secretGame?.id !== game?.id) secretGuess.value = '';
     secretGame = game;
-    secretGuess.disabled = secretSubmit.disabled = !ready || !game?.yourTurn;
+    secretGuess.disabled = secretSubmit.disabled = secretSkip.disabled = !ready || !game?.yourTurn;
     secretRestart.hidden = !game?.result;
     secretRestart.disabled = !ready || !game?.result;
     $('secret-number-player').textContent = session.name;
@@ -553,7 +554,11 @@ function start(session) {
           : game?.yourTurn ? 'Sua vez de chutar.' : 'Vez do outro jogador.';
   });
   socket.on('disconnect', () => {
-    secretGuess.disabled = secretSubmit.disabled = secretRestart.disabled = true;
+    secretGuess.disabled = secretSubmit.disabled = secretSkip.disabled = secretRestart.disabled = true;
+  });
+  secretSkip.addEventListener('click', () => {
+    if (!socket.connected || secretSkip.disabled || !secretGame) return;
+    socket.emit('secret-number:skip', { id: secretGame.id, step: secretGame.step });
   });
   secretRestart.addEventListener('click', () => {
     if (socket.connected && secretGame?.result) socket.emit('secret-number:restart', secretGame.id);
